@@ -56,7 +56,7 @@ export const LEVELS = [
       'W###o###W',
       'W      #W',
       'WS#####oW',
-      'WWWWWWWWW',
+      ' ####### ',
     ],
   },
   {
@@ -122,7 +122,7 @@ export const LEVELS = [
       'W##o#o##W',
       'Wo#^#^#oW',
       'W###S###W',
-      'WWWWWWWWW',
+      ' ####### ',
     ],
   },
 ];
