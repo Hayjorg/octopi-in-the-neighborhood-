@@ -61,8 +61,8 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--coral)}
   </section>
 </main>
 <script type="module">
-import { joinRoom, canPair } from './js/net.js';
-import { tiltReader } from './js/tilt.js';
+import { joinRoom, canPair } from './js/net.js?v=1798481618';
+import { tiltReader } from './js/tilt.js?v=1798481618';
 {
   const $ = id => document.getElementById(id);
   const store = { get(k, d) { try { const v = localStorage.getItem('octopi.pad.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('octopi.pad.' + k, JSON.stringify(v)); } catch (e) {} } };

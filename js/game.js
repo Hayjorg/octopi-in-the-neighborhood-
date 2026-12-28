@@ -1,13 +1,13 @@
 // Octopi in the Neighborhood: the big-screen game. Tilt the tray, roll Squidge home.
 import * as THREE from '../vendor/three.module.min.js';
-import { mat, PALETTE } from './look.js';
-import { LEVELS } from './levels.js';
-import { T, R, buildTray, newBall, step, tiltFromStick } from './physics.js';
-import { makeSquidge } from './squidge.js';
-import { joinRoom, canPair, makeCode } from './net.js';
-import { tiltReader } from './tilt.js';
-import { makeQuirks } from './quirks.js';
-import { makeRace, RACERS, sumoRows, shrinkRaft } from './race.js';
+import { mat, PALETTE } from './look.js?v=1798481618';
+import { LEVELS } from './levels.js?v=1798481618';
+import { T, R, buildTray, newBall, step, tiltFromStick } from './physics.js?v=1798481618';
+import { makeSquidge } from './squidge.js?v=1798481618';
+import { joinRoom, canPair, makeCode } from './net.js?v=1798481618';
+import { tiltReader } from './tilt.js?v=1798481618';
+import { makeQuirks } from './quirks.js?v=1798481618';
+import { makeRace, RACERS, sumoRows, shrinkRaft } from './race.js?v=1798481618';
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;

@@ -29,3 +29,6 @@ JSDOM_FROM=<folder with jsdom installed>/x.js node tests/smoke.test.mjs
 The smoke test boots the whole page with a fake renderer and clears all three trays with a simulated phone.
 
 All art and sound are made in code for this game.
+
+## Releasing
+Run `sh tools/bump.sh` before merging a change to the game code, so phones and TVs load the new version right away instead of a cached one.
