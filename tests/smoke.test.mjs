@@ -28,6 +28,7 @@ G.go(); for (let i = 0; i < 100; i++) G.frame(1 / 60);
 ok(G.state.mode === 'play', 'play starts after the ready pause');
 G.keys.add('ArrowUp'); const z0 = G.ball.p.z; for (let i = 0; i < 30; i++) G.frame(1 / 60); G.keys.delete('ArrowUp');
 ok(G.ball.p.z < z0 - 0.1, 'arrow up rolls the ball forward');
+ok(G.quirks.personas().join(',') === 'Barnaby,Pip,Coral Mae,Sunny,Fizz,Toffee', 'six neighbors each have a name');
 const hat0 = G.quirks.hatName; G.quirks.nextHat(); ok(G.quirks.hatName !== hat0, 'hat swaps to ' + G.quirks.hatName);
 G.blub(); for (let i = 0; i < 30; i++) G.frame(1 / 60);
 G.onPad({ k: 'pad', id: 'hatphone', x: 0, y: 0, vw: 0, go: 0, ht: 0, bb: 0 }); G.onPad({ k: 'pad', id: 'hatphone', x: 0, y: 0, vw: 0, go: 0, ht: 1, bb: 1 });

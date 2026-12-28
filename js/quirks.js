@@ -1,6 +1,6 @@
 // Quirky extras: hats, the ink "blub", and neighbors who chat and cheer. All made in code.
 import * as THREE from '../vendor/three.module.min.js';
-import { mat, PALETTE } from './look.js?v=1798489248';
+import { mat, PALETTE } from './look.js?v=1798489309';
 
 const std = (color, extra = {}) => mat(Object.assign({ color, roughness: 0.6 }, extra));
 
@@ -40,6 +40,15 @@ const QUIPS = {
   idle: ['Lovely day for a roll.', 'Did you get my letter?', 'Mind the mailbox.', 'Waves are calm today.'],
 };
 const pick = a => a[(Math.random() * a.length) | 0];
+// six neighbors, each with a name, a way of talking and a habit (made up for this game)
+export const PERSONAS = [
+  { name: 'Barnaby', style: 'grump', lines: { idle: ['Mind my kelp beds.', 'In my day balls were square.', 'Hmph. Rolling again.'], fall: ['Told you so.', 'Splash. Predictable.'], clear: ['Fine. Well done.'], blub: ['Not on my porch!'] } },
+  { name: 'Pip', style: 'jumpy', lines: { idle: ['Race you later!', 'Ten laps before lunch!', 'Go go go!'], clear: ['WOOO!', 'Personal best!'], pearl: ['Grab it!'], fall: ['Get back up!'] } },
+  { name: 'Coral Mae', style: 'gossip', lines: { idle: ['Did you hear about the clam?', 'Barnaby talks to his kelp.', 'Pip ate four muffins today.'], hat: ['Ooh, I must tell everyone.'], fall: ['Oh my, the whole street saw that.'] } },
+  { name: 'Sunny', style: 'sleepy', lines: { idle: ['Zzz...', 'Mmm... five more minutes.', 'Zzz... pearls...'], clear: ['Huh? Oh! Hooray!'] } },
+  { name: 'Fizz', style: 'spinny', lines: { idle: ['What if the ball had wheels?', 'Eureka! Wait, no.', 'Physics is just tilting.'], blub: ['Fascinating ink density!'], pearl: ['A perfect sphere!'] } },
+  { name: 'Toffee', style: 'baker', lines: { idle: ['Fresh kelp muffins!', 'Who wants a sand tart?', 'Oven is warm, come by!'], clear: ['Muffins for the winner!'], fall: ['Have a muffin, dear.'] } },
+];
 
 function bubbleSprite() {
   let cv = null, ctx = null;
@@ -47,14 +56,16 @@ function bubbleSprite() {
   const tex = ctx ? new THREE.CanvasTexture(cv) : null;
   const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false });
   const sp = new THREE.Sprite(mat); sp.scale.set(5.6, 1.75, 1); sp.visible = false; sp.renderOrder = 10;
-  sp.userData.say = text => {
+  sp.userData.say = (text, name, color) => {
     if (!ctx) return;
     ctx.clearRect(0, 0, 512, 160);
     ctx.fillStyle = 'rgba(255,255,255,0.95)'; ctx.strokeStyle = '#063b4c'; ctx.lineWidth = 6;
     ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(8, 8, 496, 110, 40); else ctx.rect(8, 8, 496, 110); ctx.fill(); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(230, 116); ctx.lineTo(256, 152); ctx.lineTo(282, 116); ctx.fill();
     ctx.fillStyle = '#063b4c'; ctx.font = 'bold 46px "Baloo 2", system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(text, 256, 64, 470); tex.needsUpdate = true;
+    if (name) { ctx.font = 'bold 26px "Baloo 2", system-ui, sans-serif'; ctx.fillStyle = color || '#063b4c'; ctx.fillText(name, 256, 30, 470); ctx.fillStyle = '#063b4c'; ctx.font = 'bold 40px "Baloo 2", system-ui, sans-serif'; ctx.fillText(text, 256, 78, 470); }
+    else ctx.fillText(text, 256, 64, 470);
+    tex.needsUpdate = true;
   };
   return sp;
 }
@@ -73,7 +84,7 @@ export function makeQuirks({ squidge, inner, neighbors, sfx, flash }) {
     const h = HATS[1 + (i % (HATS.length - 1))].make(); if (h) n.nb.hatSpot.add(h);
     n.bubble = bubbleSprite(); n.bubble.position.set(0, 0.95, 0); n.nb.group.add(n.bubble);
     n.bubble.scale.set(1.4, 0.44, 1); // neighbor group is scaled 4x
-    n.home = n.nb.group.position.y; n.jump = 0; n.talkT = 0;
+    n.home = n.nb.group.position.y; n.jump = 0; n.talkT = 0; n.spin = 0; n.persona = PERSONAS[i % PERSONAS.length];
   });
   // ink cloud: dark puffs that swell and fade around the ball
   const inkMat = mat({ color: 0x2b1f4a, transparent: true, opacity: 0, roughness: 1, depthWrite: false });
@@ -82,17 +93,25 @@ export function makeQuirks({ squidge, inner, neighbors, sfx, flash }) {
   for (let i = 0; i < 14; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), inkMat.clone()); m.visible = false; ink.add(m); puffs.push({ m, v: new THREE.Vector3() }); }
   let inkT = 0, coolT = 0, idleT = 8;
 
+  // a neighbor says something in their own way; sleepy Sunny only wakes up for big moments
+  function lineFor(n, kind) {
+    const own = n.persona && n.persona.lines[kind];
+    return own && Math.random() < 0.7 ? pick(own) : pick(QUIPS[kind]);
+  }
   function say(kind, count = 1) {
     if (!neighbors.length) return;
-    const free = neighbors.filter(n => n.talkT <= 0);
+    const free = neighbors.filter(n => n.talkT <= 0 && !(n.persona && n.persona.style === 'sleepy' && kind !== 'clear' && kind !== 'idle'));
     for (let k = 0; k < count && free.length; k++) {
       const n = free.splice((Math.random() * free.length) | 0, 1)[0];
-      n.bubble.userData.say(pick(QUIPS[kind])); n.bubble.visible = true; n.talkT = 2.6;
+      n.bubble.userData.say(lineFor(n, kind), n.persona && n.persona.name, n.colorHex); n.bubble.visible = true; n.talkT = 2.8;
+      const st = n.persona && n.persona.style;
+      if (st === 'jumpy') n.jump = 1.2; else if (st === 'spinny') n.spin = 1; else if (st === 'grump') n.nb.splat(0.6);
     }
     if (sfx.chatter) sfx.chatter();
   }
   return {
     get hatName() { return HATS[hatIdx].name; },
+    personas: () => neighbors.map(n => n.persona && n.persona.name),
     nextHat() { wear(hatIdx + 1); flash(HATS[hatIdx].name); sfx.pearl(); if (hatIdx) say('hat'); },
     blub(ballPos) {
       if (coolT > 0) return false;
@@ -116,6 +135,8 @@ export function makeQuirks({ squidge, inner, neighbors, sfx, flash }) {
       if (playing) { idleT -= dt; if (idleT <= 0) { say('idle'); idleT = 12 + Math.random() * 8; } }
       for (const n of neighbors) {
         if (n.talkT > 0) { n.talkT -= dt; if (n.talkT <= 0) n.bubble.visible = false; }
+        if (n.spin > 0) { if (n.baseRY === undefined) n.baseRY = n.nb.group.rotation.y; n.spin = Math.max(0, n.spin - dt); n.nb.group.rotation.y = n.baseRY + (1 - n.spin) * Math.PI * 2; } // one happy twirl
+        if (n.persona && n.persona.style === 'sleepy' && n.talkT <= 0) n.nb.group.position.y = n.home - 0.15 + Math.sin(t * 0.8) * 0.1; // slow snoozy breathing
         if (n.jump > 0) { n.jump -= dt; n.nb.group.position.y = n.home + Math.abs(Math.sin(n.jump * 7)) * 1.5; if (n.jump <= 0) n.nb.group.position.y = n.home; }
       }
     },

@@ -1,15 +1,15 @@
 // Octopi in the Neighborhood: the big-screen game. Tilt the tray, roll Squidge home.
 import * as THREE from '../vendor/three.module.min.js';
-import { mat, PALETTE } from './look.js?v=1798489248';
-import { LEVELS } from './levels.js?v=1798489248';
-import { T, R, buildTray, newBall, step, tiltFromStick } from './physics.js?v=1798489248';
-import { makeSquidge } from './squidge.js?v=1798489248';
-import { joinRoom, canPair, makeCode } from './net.js?v=1798489248';
-import { tiltReader } from './tilt.js?v=1798489248';
-import { makeJuice } from './juice.js?v=1798489248';
-import { makeQuirks } from './quirks.js?v=1798489248';
-import { makeSound } from './sound.js?v=1798489248';
-import { makeRace, RACERS, sumoRows, shrinkRaft, GRAB_ROWS, GRAB_TIME } from './race.js?v=1798489248';
+import { mat, PALETTE } from './look.js?v=1798489309';
+import { LEVELS } from './levels.js?v=1798489309';
+import { T, R, buildTray, newBall, step, tiltFromStick } from './physics.js?v=1798489309';
+import { makeSquidge } from './squidge.js?v=1798489309';
+import { joinRoom, canPair, makeCode } from './net.js?v=1798489309';
+import { tiltReader } from './tilt.js?v=1798489309';
+import { makeJuice } from './juice.js?v=1798489309';
+import { makeQuirks } from './quirks.js?v=1798489309';
+import { makeSound } from './sound.js?v=1798489309';
+import { makeRace, RACERS, sumoRows, shrinkRaft, GRAB_ROWS, GRAB_TIME } from './race.js?v=1798489309';
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -77,7 +77,7 @@ const neighbors = [];
     const nb = makeSquidge(neighborColors[i]), a = (i / 6) * Math.PI * 2 + 0.4, d = 12 + (i % 3) * 7;
     nb.group.scale.setScalar(4); nb.group.position.set(Math.cos(a) * d + 6, -16 + 1.9, Math.sin(a) * d + 10);
     nb.group.lookAt(6, -16 + 1.9, 10); nb.group.rotateY(Math.PI);
-    town.add(nb.group); neighbors.push({ nb, phase: i * 1.3 });
+    town.add(nb.group); neighbors.push({ nb, phase: i * 1.3, colorHex: '#' + neighborColors[i].toString(16).padStart(6, '0') });
   }
   const kelp = new THREE.CylinderGeometry(0.12, 0.2, 1, 6), kelpMat = mat({ color: 0x3d9a5b });
   for (let i = 0; i < 40; i++) {
