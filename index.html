@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Octopi in the Neighborhood</title>
+<meta name="claude:search" content="A tilt-to-roll ball game: a small octopus rides inside a clear glass ball and you tilt floating trays to roll it home to an open clam. Play with arrow keys, a gamepad, by dragging, or by tilting a phone held flat like a tray. Third-person or first-person view from inside the ball, three trays with pearls, mailbox checkpoints and a timer. A marble-rolling party game in an underwater neighborhood.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--sea:#0c6b86;--deep:#063b4c;--coral:#ff7a6b;--sand:#ffe8b0;--ink:#f4fbff;--panel:rgba(6,40,54,.86)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--deep);color:var(--ink);font:16px/1.45 'Baloo 2',system-ui,sans-serif;overflow:hidden}
+canvas{display:block;width:100vw;height:100vh;touch-action:none}
+button,select{font:inherit;color:inherit}
+button{min-height:44px;padding:6px 18px;border-radius:999px;border:0;background:var(--coral);color:#2b0d08;font-weight:800;cursor:pointer}
+button.quiet{background:rgba(255,255,255,.14);color:var(--ink);font-weight:600}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--sand);outline-offset:2px}
+#hud{position:fixed;inset:0 0 auto 0;display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:12px 16px;pointer-events:none}
+#hud>*{pointer-events:auto}
+.chip{background:var(--panel);border-radius:16px;padding:6px 14px;font-weight:700}
+#hTime{font-size:44px;line-height:1;font-weight:800;min-width:2.2ch;text-align:center;padding:8px 18px}
+#hTime.low{color:var(--coral)}
+.side{display:flex;flex-direction:column;gap:8px;align-items:flex-end}
+.side.left{align-items:flex-start}
+.small{font-size:13px;opacity:.8}
+#flash{position:fixed;left:50%;top:26%;transform:translate(-50%,-10px);background:var(--panel);padding:10px 20px;border-radius:16px;font-size:22px;font-weight:700;opacity:0;transition:opacity .25s,transform .25s;pointer-events:none;text-align:center;max-width:90vw}
+#flash.on{opacity:1;transform:translate(-50%,0)}
+#panel{position:fixed;inset:0;display:grid;place-items:center;padding:16px;background:linear-gradient(180deg,rgba(6,59,76,.15),rgba(6,59,76,.6))}
+#panel[hidden],#settings[hidden],#fp[hidden],[hidden]{display:none!important}
+.card{background:var(--panel);border-radius:28px;padding:24px 26px;max-width:620px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.35)}
+.card h1{font-size:clamp(32px,6vw,52px);line-height:1.05;margin:0 0 8px;color:var(--sand)}
+.card p{margin:0 0 14px}
+.how{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:14px 0;font-size:15px}
+.how div{background:rgba(255,255,255,.08);border-radius:14px;padding:8px 12px}
+.how b{display:block;color:var(--sand)}
+#pairBox{margin-top:16px;display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:center;background:rgba(255,255,255,.07);border-radius:18px;padding:12px}
+#pairBox p{grid-column:1/-1;margin:0}
+#pQR{width:120px;height:120px;background:#fff;border-radius:10px;padding:4px}
+#pQR svg{width:100%;height:100%}
+#pCode{font-size:34px;font-weight:800;letter-spacing:.12em;color:var(--sand)}
+#pUrl{font-size:13px;overflow-wrap:anywhere;opacity:.8}
+#settings{position:fixed;right:16px;top:150px;width:min(320px,calc(100vw - 32px));background:var(--panel);border-radius:20px;padding:16px;display:grid;gap:12px}
+#settings label{display:flex;justify-content:space-between;align-items:center;gap:10px}
+#settings select,#settings input[type=range]{width:55%}
+input[type=checkbox]{width:22px;height:22px;accent-color:var(--coral)}
+select{background:rgba(255,255,255,.12);border:0;border-radius:10px;padding:6px 10px;min-height:40px;font-size:16px}
+#fp{position:fixed;inset:0;pointer-events:none}
+#fp svg{position:absolute;inset:0;width:100%;height:100%}
+#fp .vig{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 55%,transparent 55%,rgba(6,30,40,.0) 60%,rgba(6,30,40,.55) 100%);opacity:.6;transition:opacity .4s}
+#fp.comfort .vig{opacity:1;background:radial-gradient(ellipse at 50% 55%,transparent 38%,rgba(6,30,40,.75) 85%)}
+#tiltRow{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+@media(max-width:600px){#hTime{font-size:34px}#settings{top:auto;bottom:16px}.card{padding:18px}}
+@media(prefers-reduced-motion:reduce){#flash{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="Game view"></canvas>
+
+<div id="fp" hidden aria-hidden="true">
+  <div class="vig"></div>
+  <svg viewBox="0 0 1000 600" preserveAspectRatio="none">
+    <ellipse cx="500" cy="300" rx="560" ry="380" fill="none" stroke="rgba(230,251,255,.35)" stroke-width="26"/>
+    <path d="M70 600 C 90 520 150 470 210 470 C 250 470 270 500 255 525 C 240 548 205 540 200 520" fill="none" stroke="#ff7a6b" stroke-width="34" stroke-linecap="round"/>
+    <path d="M930 600 C 910 520 850 470 790 470 C 750 470 730 500 745 525 C 760 548 795 540 800 520" fill="none" stroke="#ff7a6b" stroke-width="34" stroke-linecap="round"/>
+    <g fill="#ffd0c8"><circle cx="150" cy="512" r="7"/><circle cx="190" cy="490" r="6"/><circle cx="850" cy="512" r="7"/><circle cx="810" cy="490" r="6"/></g>
+  </svg>
+</div>
+
+<div id="hud">
+  <div class="side left">
+    <div class="chip" id="hTray"></div>
+    <div class="chip">Pearls <span id="hPearls"></span></div>
+  </div>
+  <div class="chip" id="hTime" aria-live="polite">60</div>
+  <div class="side">
+    <button class="quiet" id="viewBtn">Inside the ball</button>
+    <button class="quiet" id="setBtn">Settings</button>
+    <div class="small">Control: <span id="src">Keys</span></div>
+  </div>
+</div>
+
+<div id="flash" role="status"></div>
+
+<div id="settings" hidden>
+  <label for="sView">View <select id="sView"><option value="third">Behind the ball</option><option value="first">Inside the ball</option></select></label>
+  <label for="sFov">Inside view width <input id="sFov" type="range" min="70" max="100" step="1"><span id="sFovOut"></span></label>
+  <label for="sHorizon">Keep the horizon level <input id="sHorizon" type="checkbox"></label>
+  <label for="sComfort">Comfort frame when fast <input id="sComfort" type="checkbox"></label>
+  <label for="sSound">Sound <input id="sSound" type="checkbox"></label>
+  <button class="quiet" id="setClose">Done</button>
+</div>
+
+<div id="panel">
+  <div class="card">
+    <h1 id="pTitle">Octopi in the Neighborhood</h1>
+    <p id="pText">Loading the neighborhood…</p>
+    <button id="go">Play</button>
+    <div class="how" id="how">
+      <div><b>Roll</b>Arrow keys or WASD, a gamepad stick, or drag on the screen</div>
+      <div><b>Phone</b>Hold it flat like a tray and tilt</div>
+      <div><b>View</b>V or the view button: behind or inside the ball</div>
+      <div><b>Camera</b>Q and E turn it; R restarts at the mailbox</div>
+    </div>
+    <div id="tiltRow"><button class="quiet" id="tiltBtn">Tilt this device</button><button class="quiet" id="recBtn" hidden>Recenter</button><span class="small" id="tiltMsg"></span></div>
+    <div id="pairBox">
+      <div id="pQR"></div>
+      <div>
+        <div>Phone code</div>
+        <div id="pCode">····</div>
+        <div id="pState" class="small">Connecting…</div>
+        <div id="pUrl"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="vendor/qrcode.js"></script>
+<script type="module" src="js/game.js"></script>
+</body>
+</html>

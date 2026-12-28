@@ -1,0 +1,442 @@
+// Octopi in the Neighborhood: the big-screen game. Tilt the tray, roll Squidge home.
+import * as THREE from '../vendor/three.module.min.js';
+import { LEVELS } from './levels.js';
+import { T, R, buildTray, newBall, step, tiltFromStick } from './physics.js';
+import { makeSquidge } from './squidge.js';
+import { joinRoom, canPair, makeCode } from './net.js';
+import { tiltReader } from './tilt.js';
+
+const $ = id => document.getElementById(id);
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const wrap = a => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('octopi.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('octopi.' + k, JSON.stringify(v)); } catch (e) {} }
+};
+const settings = Object.assign({ view: 'third', fov: 85, horizon: true, comfort: true, sound: true }, store.get('settings', {}));
+const saveSettings = () => store.set('settings', settings);
+
+/* ---------- scene ---------- */
+const canvas = $('view');
+const makeRenderer = window.__OCTOPI_RENDERER__ || (c => new THREE.WebGLRenderer({ canvas: c, antialias: true }));
+const renderer = makeRenderer(canvas);
+renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+renderer.shadowMap.enabled = true;
+const SEA = 0x0c6b86;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(SEA);
+scene.fog = new THREE.Fog(SEA, 22, 80);
+const camera = new THREE.PerspectiveCamera(55, 16 / 9, 0.03, 300);
+scene.add(new THREE.HemisphereLight(0xd8f7ff, 0x0e3f52, 1.15));
+const sun = new THREE.DirectionalLight(0xfff0d2, 1.7);
+sun.position.set(5, 14, 6); sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+Object.assign(sun.shadow.camera, { left: -12, right: 12, top: 12, bottom: -12, near: 1, far: 40 });
+scene.add(sun, sun.target);
+
+const pivot = new THREE.Group(), inner = new THREE.Group(), trayG = new THREE.Group();
+scene.add(pivot); pivot.add(inner); inner.add(trayG);
+
+// the neighborhood far below: shell houses on the sea floor, and rising bubbles
+const town = new THREE.Group(); scene.add(town);
+{
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(500, 500), new THREE.MeshStandardMaterial({ color: 0x2a8f8f, roughness: 1 }));
+  floor.rotation.x = -Math.PI / 2; floor.position.y = -16; town.add(floor);
+  const shellColors = [0xffb4a2, 0xf6d186, 0xb5e48c, 0xcdb4db, 0x9bf6ff, 0xffc6ff];
+  const dome = new THREE.SphereGeometry(1, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), door = new THREE.CircleGeometry(0.32, 16);
+  const doorMat = new THREE.MeshStandardMaterial({ color: 0x23324a });
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 26; i++) {
+    const a = rnd() * Math.PI * 2, d = 14 + rnd() * 34, s = 2.2 + rnd() * 2.8;
+    const h = new THREE.Mesh(dome, new THREE.MeshStandardMaterial({ color: shellColors[i % shellColors.length], roughness: 0.7 }));
+    h.scale.set(s, s * (0.8 + rnd() * 0.5), s); h.position.set(Math.cos(a) * d + 6, -16, Math.sin(a) * d + 10); town.add(h);
+    const dr = new THREE.Mesh(door, doorMat); dr.scale.setScalar(s * 0.9);
+    dr.position.set(h.position.x - Math.cos(a) * s * 0.98, -16 + s * 0.3, h.position.z - Math.sin(a) * s * 0.98);
+    dr.lookAt(h.position.x - Math.cos(a) * 10, dr.position.y, h.position.z - Math.sin(a) * 10); town.add(dr);
+  }
+  const kelp = new THREE.CylinderGeometry(0.12, 0.2, 1, 6), kelpMat = new THREE.MeshStandardMaterial({ color: 0x3d9a5b });
+  for (let i = 0; i < 40; i++) {
+    const k = new THREE.Mesh(kelp, kelpMat), hgt = 4 + rnd() * 8;
+    k.scale.y = hgt; k.position.set((rnd() - 0.4) * 90, -16 + hgt / 2, (rnd() - 0.3) * 90); k.rotation.z = (rnd() - 0.5) * 0.3; town.add(k);
+  }
+}
+const bubbleGeo = new THREE.BufferGeometry(), BN = 260, bubblePos = new Float32Array(BN * 3);
+for (let i = 0; i < BN; i++) { bubblePos[i * 3] = (Math.random() - 0.5) * 60; bubblePos[i * 3 + 1] = -16 + Math.random() * 30; bubblePos[i * 3 + 2] = (Math.random() - 0.5) * 60; }
+bubbleGeo.setAttribute('position', new THREE.BufferAttribute(bubblePos, 3));
+const bubbles = new THREE.Points(bubbleGeo, new THREE.PointsMaterial({ color: 0xe8fbff, size: 0.12, transparent: true, opacity: 0.55, depthWrite: false }));
+town.add(bubbles);
+
+/* ---------- the ball and Squidge ---------- */
+const ballG = new THREE.Group(); inner.add(ballG);
+const glass = new THREE.Mesh(new THREE.SphereGeometry(R, 32, 24),
+  new THREE.MeshPhongMaterial({ color: 0xe6fbff, transparent: true, opacity: 0.2, shininess: 140, specular: 0xffffff, depthWrite: false }));
+glass.castShadow = true; ballG.add(glass);
+const seam = new THREE.Mesh(new THREE.TorusGeometry(R * 0.995, 0.012, 6, 48), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45 }));
+ballG.add(seam);
+for (let i = 0; i < 7; i++) {
+  const b = new THREE.Mesh(new THREE.SphereGeometry(0.02 + Math.random() * 0.025, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6 }));
+  b.position.setFromSphericalCoords(R * 0.88, Math.random() * Math.PI, Math.random() * Math.PI * 2); ballG.add(b);
+}
+const squidge = makeSquidge(0xff7a6b);
+const pod = new THREE.Group(); pod.add(squidge.group); inner.add(pod);
+squidge.group.traverse(o => { o.castShadow = false; });
+
+/* ---------- trays ---------- */
+const THEMES = [
+  { floor: 0xead7a8, edge: 0xd9bf86, wall: 0x7a5a42, post: 0xff8c69 },
+  { floor: 0xc08a5b, edge: 0xa8744a, wall: 0x6b4a33, post: 0xffd166 },
+  { floor: 0x86654a, edge: 0x6f5039, wall: 0xc9a24a, post: 0x8ecae6 },
+];
+let tray = null, ball = null, pearlMeshes = [], clam = null, boxes = [];
+function buildMeshes(li) {
+  for (const c of [...trayG.children]) { trayG.remove(c); c.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
+  const th = THEMES[li % THEMES.length];
+  const floors = [], walls = [];
+  for (let r = 0; r < tray.H; r++) for (let c = 0; c < tray.W; c++) { if (tray.grid[r][c] === 1) floors.push([r, c]); if (tray.grid[r][c] === 2) walls.push([r, c]); }
+  const m4 = new THREE.Matrix4(), col = new THREE.Color();
+  const fl = new THREE.InstancedMesh(new THREE.BoxGeometry(T, 0.6, T), new THREE.MeshStandardMaterial({ roughness: 0.85 }), Math.max(1, floors.length));
+  floors.forEach(([r, c], i) => { m4.makeTranslation(c * T, -0.3, r * T); fl.setMatrixAt(i, m4); fl.setColorAt(i, col.set((r + c) % 2 ? th.floor : th.edge)); });
+  fl.count = floors.length; fl.receiveShadow = true; trayG.add(fl);
+  if (walls.length) {
+    const wl = new THREE.InstancedMesh(new THREE.BoxGeometry(T, 1.8, T), new THREE.MeshStandardMaterial({ color: th.wall, roughness: 0.7 }), walls.length);
+    walls.forEach(([r, c], i) => { m4.makeTranslation(c * T, 0.3, r * T); wl.setMatrixAt(i, m4); });
+    wl.receiveShadow = true; wl.castShadow = true; trayG.add(wl);
+  }
+  for (const q of tray.posts) {
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.5, 1, 18), new THREE.MeshStandardMaterial({ color: th.post, roughness: 0.5 }));
+    p.position.set(q.x, 0.5, q.z); p.castShadow = true; trayG.add(p);
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.46, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 }));
+    cap.position.set(q.x, 1, q.z); trayG.add(cap);
+  }
+  pearlMeshes = tray.pearls.map(pe => {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(0.18, 16, 12), new THREE.MeshStandardMaterial({ color: 0xfdf6ff, roughness: 0.15, metalness: 0.3, emissive: 0x332a44 }));
+    m.position.set(pe.x, 0.45, pe.z); m.castShadow = true; trayG.add(m); return m;
+  });
+  for (const cp of tray.checkpoints) { // a little neighborhood mailbox marks the checkpoint
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.8, 0.06, 8, 32), new THREE.MeshStandardMaterial({ color: 0x2ec4b6, emissive: 0x0c4a45 }));
+    ring.rotation.x = -Math.PI / 2; ring.position.set(cp.x, 0.03, cp.z); trayG.add(ring);
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.7, 0.08), new THREE.MeshStandardMaterial({ color: 0x5b4636 }));
+    post.position.set(cp.x + 0.85, 0.35, cp.z); trayG.add(post);
+    const box = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.2, 0.36), new THREE.MeshStandardMaterial({ color: 0x3a86ff }));
+    box.position.set(cp.x + 0.85, 0.78, cp.z); trayG.add(box);
+    const flag = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.16, 0.08), new THREE.MeshStandardMaterial({ color: 0xff595e }));
+    flag.position.set(cp.x + 0.98, 0.84, cp.z + 0.1); trayG.add(flag); cp.flag = flag;
+  }
+  if (tray.goal) { // the open clam: Squidge's front door
+    clam = new THREE.Group(); clam.position.set(tray.goal.x, 0, tray.goal.z); trayG.add(clam);
+    const shellMat = new THREE.MeshStandardMaterial({ color: 0xffc8dd, roughness: 0.5, side: THREE.DoubleSide });
+    const half = new THREE.SphereGeometry(0.85, 24, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2);
+    const lower = new THREE.Mesh(half, shellMat); lower.scale.y = 0.35; lower.position.y = 0.3; clam.add(lower);
+    const hinge = new THREE.Group(); hinge.position.set(0, 0.3, -0.8); clam.add(hinge);
+    const upper = new THREE.Mesh(new THREE.SphereGeometry(0.85, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), shellMat);
+    upper.scale.y = 0.45; upper.position.z = 0.8; hinge.add(upper);
+    const glow = new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 12), new THREE.MeshStandardMaterial({ color: 0xfff3b0, emissive: 0xffd166, emissiveIntensity: 1.2 }));
+    glow.position.y = 0.32; clam.add(glow);
+    clam.userData = { hinge, glow };
+  }
+  boxes = [fl];
+}
+
+/* ---------- sound: small synth blips, made here ---------- */
+let ac = null, rollGain = null;
+function audio() {
+  if (ac || !settings.sound) return;
+  try {
+    ac = new (window.AudioContext || window.webkitAudioContext)();
+    const len = ac.sampleRate * 2, buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    const src = ac.createBufferSource(); src.buffer = buf; src.loop = true;
+    const bp = ac.createBiquadFilter(); bp.type = 'lowpass'; bp.frequency.value = 380;
+    rollGain = ac.createGain(); rollGain.gain.value = 0;
+    src.connect(bp).connect(rollGain).connect(ac.destination); src.start();
+  } catch (e) { ac = null; }
+}
+function tone(f, dur = 0.15, type = 'sine', vol = 0.2, to = null, delay = 0) {
+  if (!ac || !settings.sound) return;
+  const t0 = ac.currentTime + delay, o = ac.createOscillator(), g = ac.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t0); if (to) o.frequency.exponentialRampToValueAtTime(to, t0 + dur);
+  g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+  o.connect(g).connect(ac.destination); o.start(t0); o.stop(t0 + dur + 0.02);
+}
+const sfx = {
+  bump: v => tone(90 + v * 8, 0.12, 'sine', Math.min(0.35, v * 0.05)),
+  post: () => { tone(520, 0.1, 'square', 0.08); tone(780, 0.12, 'triangle', 0.1, null, 0.04); },
+  pearl: () => { tone(880, 0.12, 'triangle', 0.15); tone(1320, 0.2, 'triangle', 0.12, null, 0.07); },
+  check: () => [523, 659, 784].forEach((f, i) => tone(f, 0.18, 'triangle', 0.13, null, i * 0.08)),
+  fall: () => tone(700, 0.7, 'sine', 0.18, 120),
+  goal: () => [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone(f, 0.22, 'triangle', 0.14, null, i * 0.09)),
+  tick: () => tone(1200, 0.05, 'square', 0.05),
+};
+
+/* ---------- input ---------- */
+const keys = new Set();
+addEventListener('keydown', e => {
+  if (e.target && /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+  keys.add(e.code); audio();
+  if (e.code === 'KeyV') toggleView();
+  if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); go(); }
+  if (e.code === 'KeyR' && state.mode === 'play') respawn(false);
+});
+addEventListener('keyup', e => keys.delete(e.code));
+addEventListener('blur', () => keys.clear());
+const drag = { on: false, x0: 0, y0: 0, sx: 0, sy: 0, id: null };
+canvas.addEventListener('pointerdown', e => { audio(); drag.on = true; drag.id = e.pointerId; drag.x0 = e.clientX; drag.y0 = e.clientY; drag.sx = drag.sy = 0; try { canvas.setPointerCapture(e.pointerId); } catch (er) {} });
+canvas.addEventListener('pointermove', e => { if (!drag.on || e.pointerId !== drag.id) return; drag.sx = clamp((e.clientX - drag.x0) / 70, -1, 1); drag.sy = clamp(-(e.clientY - drag.y0) / 70, -1, 1); });
+const dragEnd = e => { if (e.pointerId !== drag.id) return; drag.on = false; drag.sx = drag.sy = 0; };
+canvas.addEventListener('pointerup', dragEnd); canvas.addEventListener('pointercancel', dragEnd);
+const selfTilt = tiltReader();
+const tiltOK = !!window.DeviceOrientationEvent && !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
+const phones = new Map(); // id -> { x, y, last, vw, go }
+let padPrev = { b0: false, b3: false };
+function readStick() {
+  let x = 0, y = 0, src = 'keys';
+  const k = c => keys.has(c) ? 1 : 0;
+  x += k('ArrowRight') + k('KeyD') - k('ArrowLeft') - k('KeyA');
+  y += k('ArrowUp') + k('KeyW') - k('ArrowDown') - k('KeyS');
+  if (drag.on) { x += drag.sx; y += drag.sy; src = 'drag'; }
+  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  for (const gp of pads || []) {
+    if (!gp || !gp.axes || gp.axes.length < 2) continue;
+    const ax = Math.abs(gp.axes[0]) > 0.15 ? gp.axes[0] : 0, ay = Math.abs(gp.axes[1]) > 0.15 ? -gp.axes[1] : 0;
+    if (ax || ay) src = 'gamepad';
+    x += ax; y += ay;
+    const b0 = !!(gp.buttons[0] && gp.buttons[0].pressed), b3 = !!(gp.buttons[3] && gp.buttons[3].pressed);
+    if (b0 && !padPrev.b0) go(); if (b3 && !padPrev.b3) toggleView();
+    padPrev = { b0, b3 };
+    break;
+  }
+  if (selfTilt.live) { const s = selfTilt.read(); x += s.x; y += s.y; src = 'tilt'; }
+  const t = performance.now();
+  for (const p of phones.values()) if (t - p.last < 1500) { x += p.x; y += p.y; src = 'phone'; break; }
+  return { x: clamp(x, -1, 1), y: clamp(y, -1, 1), src };
+}
+
+/* ---------- pairing (only on the GitHub version; the claude.ai preview can't open network links) ---------- */
+let room = null, code = '';
+const phoneUrl = () => new URL('phone.html#' + code, location.href).href;
+function setupPairing() {
+  if (!canPair()) { $('pairBox').innerHTML = '<p>Phone tilt control works on the GitHub version of this game. Here, play with the arrow keys, a gamepad, or by dragging on the screen.</p>'; return; }
+  const kept = store.get('code', null);
+  code = kept && Date.now() - kept.t < 6 * 3600e3 ? kept.code : makeCode();
+  store.set('code', { code, t: Date.now() });
+  $('pCode').textContent = code;
+  $('pUrl').textContent = phoneUrl();
+  try { if (window.qrcode) { const q = window.qrcode(0, 'M'); q.addData(phoneUrl()); q.make(); $('pQR').innerHTML = q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); } } catch (e) {}
+  room = joinRoom(code, 'tv', onPad, () => renderPairState());
+  setInterval(() => { if (room) room.send({ k: 'tv', mode: state.mode, lvl: state.li }); renderPairState(); }, 900);
+}
+function onPad(m) {
+  if (typeof m.id !== 'string' || m.id.length > 40) return;
+  if (m.k === 'ping' && Number.isFinite(m.t)) { room.send({ k: 'pong', id: m.id, t: m.t }); return; }
+  if (m.k !== 'pad') return;
+  let p = phones.get(m.id);
+  const fresh = !p;
+  if (!p) { p = { vw: m.vw | 0, go: m.go | 0 }; phones.set(m.id, p); }
+  p.x = clamp(+m.x || 0, -1, 1); p.y = clamp(+m.y || 0, -1, 1); p.last = performance.now();
+  if ((m.vw | 0) > p.vw) toggleView(); p.vw = m.vw | 0;
+  if ((m.go | 0) > p.go) go(); p.go = m.go | 0;
+  if (fresh) { flash('A phone joined.'); sfx.check(); renderPairState(); }
+}
+function buzz(ms) { if (room) room.send({ k: 'buzz', ms }); }
+function renderPairState() {
+  if (!canPair()) return;
+  const t = performance.now(), n = [...phones.values()].filter(p => t - p.last < 3000).length;
+  $('pState').textContent = !room || !room.up ? 'Connecting to the pairing server…' : n ? `${n} phone${n > 1 ? 's' : ''} connected.` : 'Ready for phones.';
+}
+
+/* ---------- game flow ---------- */
+const state = { mode: 'title', li: 0, timeLeft: 60, pearls: 0, total: 0, readyT: 0, lastTick: 0 };
+let tiltCur = { x: 0, z: 0 }, yaw = 0, anchor = new THREE.Vector3(), acc = 0;
+const camPos = new THREE.Vector3(0, 4, 7), camLook = new THREE.Vector3();
+const DT = 1 / 120;
+
+function startLevel(i) {
+  state.li = i; tray = buildTray(LEVELS[i]); tray.checkpointAt = null; ball = newBall(tray);
+  buildMeshes(i);
+  state.timeLeft = tray.time; state.pearls = 0; state.mode = 'ready'; state.readyT = 1.4;
+  tiltCur = { x: 0, z: 0 }; yaw = 0; anchor.set(ball.p.x, ball.p.y, ball.p.z);
+  camPos.set(0, 3.4, 6.5);
+  hidePanel(); flash(LEVELS[i].name);
+  hud();
+}
+function respawn(penalty = true) {
+  Object.assign(ball, newBall(tray));
+  anchor.set(ball.p.x, ball.p.y, ball.p.z);
+  tiltCur = { x: 0, z: 0 };
+  yaw = tray.checkpointAt ? yaw : 0;
+  if (penalty) { state.timeLeft = Math.max(0, state.timeLeft - 3); flash('Splash! Back to the mailbox, minus 3 seconds.'); }
+  squidge.dizzy(1.8);
+}
+function go() {
+  audio();
+  if (state.mode === 'title' || state.mode === 'finish') { state.total = 0; startLevel(state.mode === 'title' ? (state.li || 0) : 0); }
+  else if (state.mode === 'clear') { if (state.li + 1 < LEVELS.length) startLevel(state.li + 1); else finish(); }
+  else if (state.mode === 'timeup') startLevel(state.li);
+}
+function finish() {
+  state.mode = 'finish';
+  const best = Math.max(store.get('best', 0), state.total); store.set('best', best);
+  showPanel('Squidge made it home', `Total score <b>${state.total}</b>. Best on this device: ${best}.`, 'Play again');
+}
+function clearLevel() {
+  state.mode = 'clear';
+  const pts = Math.ceil(state.timeLeft) * 10 + state.pearls * 50;
+  state.total += pts;
+  sfx.goal(); buzz(250); squidge.splat(0.6);
+  const last = state.li + 1 >= LEVELS.length;
+  showPanel(`${tray.name} cleared`, `${Math.ceil(state.timeLeft)} seconds left and ${state.pearls} of ${tray.pearls.length} pearls: <b>${pts}</b> points. Total ${state.total}.`, last ? 'See total' : 'Next tray');
+}
+function showPanel(title, text, btn) { $('pTitle').textContent = title; $('pText').innerHTML = text; $('go').textContent = btn; $('panel').hidden = false; const t = state.mode === 'title'; $('pairBox').hidden = !t; $('how').hidden = !t; $('tiltRow').hidden = !t || !tiltOK; }
+function hidePanel() { $('panel').hidden = true; }
+let flashT = 0;
+function flash(msg) { $('flash').textContent = msg; $('flash').classList.add('on'); flashT = 2.2; }
+function hud() {
+  $('hTray').textContent = tray ? `${state.li + 1}. ${tray.name}` : '';
+  $('hTime').textContent = Math.max(0, Math.ceil(state.timeLeft));
+  $('hTime').classList.toggle('low', state.timeLeft <= 10 && state.mode === 'play');
+  $('hPearls').textContent = tray ? `${state.pearls} / ${tray.pearls.length}` : '';
+}
+function toggleView() { settings.view = settings.view === 'first' ? 'third' : 'first'; saveSettings(); syncSettings(); flash(settings.view === 'first' ? 'Inside the ball' : 'Behind the ball'); }
+
+/* ---------- per-frame update ---------- */
+const qTilt = new THREE.Quaternion(), qInv = new THREE.Quaternion(), qYaw = new THREE.Quaternion(), axis = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+const v3 = new THREE.Vector3(), ballWorld = new THREE.Vector3(), fwd = new THREE.Vector3();
+function frame(dt) {
+  dt = Math.min(dt, 0.05);
+  if (!tray) { renderer.render(scene, camera); return; }
+  const st = readStick();
+  const playing = state.mode === 'play';
+  if (state.mode === 'ready') { state.readyT -= dt; if (state.readyT <= 0) state.mode = 'play'; }
+  // tray tilt follows the stick, eased
+  const target = playing ? tiltFromStick(st.x, st.y, yaw) : { x: 0, z: 0 };
+  const e = Math.min(1, dt * 9);
+  tiltCur.x += (target.x - tiltCur.x) * e; tiltCur.z += (target.z - tiltCur.z) * e;
+  if (keys.has('KeyQ')) yaw += dt * 2; if (keys.has('KeyE')) yaw -= dt * 2;
+  // physics in fixed steps
+  if (playing || state.mode === 'clear') {
+    acc += dt;
+    let n = 0;
+    while (acc >= DT && n++ < 8) {
+      acc -= DT;
+      const ev = step(tray, ball, state.mode === 'clear' ? { x: 0, z: 0 } : tiltCur, DT);
+      if (state.mode !== 'play') continue;
+      if (ev.impact > 2.5) sfx.bump(ev.impact);
+      if (ev.post) { sfx.post(); buzz(30); }
+      if (ev.pearl) { state.pearls++; sfx.pearl(); buzz(20); }
+      if (ev.checkpoint) { sfx.check(); buzz(60); flash('Mailbox checkpoint'); }
+      if (ev.fell) { sfx.fall(); buzz(200); respawn(true); }
+      if (ev.goal) { clearLevel(); break; }
+    }
+    if (playing) {
+      state.timeLeft -= dt;
+      if (state.timeLeft <= 10 && Math.ceil(state.timeLeft) !== state.lastTick) { state.lastTick = Math.ceil(state.timeLeft); sfx.tick(); }
+      if (state.timeLeft <= 0 && state.mode === 'play') { state.mode = 'timeup'; sfx.fall(); showPanel('Out of time', 'The neighbors left the porch light on. Try this tray again.', 'Retry'); }
+    }
+  }
+  // camera heading follows the roll when moving forward-ish
+  const sp = Math.hypot(ball.v.x, ball.v.z);
+  if (playing && sp > 1.2) {
+    const d = wrap(Math.atan2(-ball.v.x, -ball.v.z) - yaw);
+    if (Math.abs(d) < 2) yaw += d * Math.min(1, dt * 1.1 * Math.min(1, sp / 5));
+  }
+  yaw = wrap(yaw);
+  // world: tilt the tray around the ball
+  const a = Math.hypot(tiltCur.x, tiltCur.z);
+  if (a > 1e-5) qTilt.setFromAxisAngle(axis.set(tiltCur.z / a, 0, -tiltCur.x / a), a); else qTilt.identity();
+  pivot.quaternion.copy(qTilt);
+  anchor.x = ball.p.x; anchor.z = ball.p.z;
+  if (ball.grounded || ball.p.y > -0.3) anchor.y += (ball.p.y - anchor.y) * Math.min(1, dt * 12);
+  inner.position.set(-anchor.x, -anchor.y, -anchor.z);
+  town.position.set(-anchor.x, -anchor.y, -anchor.z);
+  ballG.position.set(ball.p.x, ball.p.y, ball.p.z);
+  if (sp > 1e-3 || Math.abs(ball.v.y) > 1e-3) { // roll: spin axis = up x velocity
+    v3.set(ball.v.z, 0, -ball.v.x); const w = v3.length() / R;
+    if (w > 1e-4) { qYaw.setFromAxisAngle(v3.normalize(), w * dt); ballG.quaternion.premultiply(qYaw); }
+  }
+  // Squidge stays upright in the world and faces the camera
+  pod.position.copy(ballG.position);
+  qInv.copy(qTilt).invert();
+  qYaw.setFromAxisAngle(UP, yaw + Math.PI);
+  pod.quaternion.copy(qInv).multiply(qYaw);
+  v3.set(ball.v.x, 0, ball.v.z).applyAxisAngle(UP, -(yaw + Math.PI));
+  const fp = settings.view === 'first';
+  squidge.update(dt, v3, ball.hit, fp);
+  glass.visible = seam.visible = !fp;
+  // pearls, clam, flags
+  const t = performance.now() / 1000;
+  tray.pearls.forEach((pe, i) => { const m = pearlMeshes[i]; m.visible = !pe.got; m.position.y = 0.45 + Math.sin(t * 2.5 + i) * 0.06; });
+  if (clam) { clam.userData.hinge.rotation.x = -0.75 - Math.sin(t * 1.6) * 0.15; clam.userData.glow.scale.setScalar(1 + Math.sin(t * 4) * 0.12); }
+  for (const cp of tray.checkpoints) if (cp.flag) cp.flag.rotation.z = tray.checkpointAt === cp ? -1.2 : 0;
+  // bubbles rise
+  for (let i = 0; i < BN; i++) { let y = bubblePos[i * 3 + 1] + dt * (0.6 + (i % 5) * 0.15); if (y > 14) y = -16; bubblePos[i * 3 + 1] = y; }
+  bubbleGeo.attributes.position.needsUpdate = true;
+  // camera
+  ballWorld.set(ball.p.x - anchor.x, ball.p.y - anchor.y, ball.p.z - anchor.z).applyQuaternion(qTilt);
+  fwd.set(-Math.sin(yaw), 0, -Math.cos(yaw));
+  const fov = fp ? settings.fov : 55;
+  if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  if (fp) {
+    camPos.copy(ballWorld).y += 0.06;
+    camera.position.copy(camPos);
+    if (settings.horizon) { camera.up.set(0, 1, 0); camLook.copy(camPos).addScaledVector(fwd, 4).y -= 0.9; }
+    else { camera.up.copy(UP).applyQuaternion(qTilt); v3.copy(fwd).applyQuaternion(qTilt); camLook.copy(camPos).addScaledVector(v3, 4).addScaledVector(camera.up, -0.9); }
+  } else {
+    const falling = !ball.grounded && ball.p.y < -0.3;
+    v3.copy(fwd).multiplyScalar(-6.5); v3.y = 3.4;
+    camPos.lerp(v3, Math.min(1, dt * 6));
+    camera.position.copy(camPos); camera.up.set(0, 1, 0);
+    if (falling) camLook.copy(ballWorld); else camLook.copy(fwd).multiplyScalar(1.6).setY(0.2);
+  }
+  camera.lookAt(camLook);
+  $('fp').hidden = !fp; $('fp').classList.toggle('comfort', fp && settings.comfort && sp > 4);
+  if (flashT > 0) { flashT -= dt; if (flashT <= 0) $('flash').classList.remove('on'); }
+  if (rollGain && ac) rollGain.gain.setTargetAtTime(ball.grounded && playing ? Math.min(0.12, sp * 0.012) : 0, ac.currentTime, 0.05);
+  $('src').textContent = { keys: 'Keys', drag: 'Drag', gamepad: 'Gamepad', tilt: 'This device', phone: 'Phone' }[st.src];
+  hud();
+  renderer.render(scene, camera);
+}
+
+/* ---------- settings ---------- */
+function syncSettings() {
+  $('sView').value = settings.view; $('sFov').value = settings.fov; $('sFovOut').textContent = settings.fov + '°';
+  $('sHorizon').checked = settings.horizon; $('sComfort').checked = settings.comfort; $('sSound').checked = settings.sound;
+  $('viewBtn').textContent = settings.view === 'first' ? 'Behind the ball' : 'Inside the ball';
+}
+$('sView').addEventListener('change', e => { settings.view = e.target.value; saveSettings(); syncSettings(); });
+$('sFov').addEventListener('input', e => { settings.fov = +e.target.value; saveSettings(); syncSettings(); });
+$('sHorizon').addEventListener('change', e => { settings.horizon = e.target.checked; saveSettings(); });
+$('sComfort').addEventListener('change', e => { settings.comfort = e.target.checked; saveSettings(); });
+$('sSound').addEventListener('change', e => { settings.sound = e.target.checked; saveSettings(); if (settings.sound) audio(); });
+$('viewBtn').addEventListener('click', toggleView);
+$('setBtn').addEventListener('click', () => { $('settings').hidden = !$('settings').hidden; });
+$('setClose').addEventListener('click', () => { $('settings').hidden = true; });
+$('go').addEventListener('click', go);
+$('tiltBtn').addEventListener('click', async () => {
+  audio();
+  const ok = await selfTilt.start();
+  $('tiltMsg').textContent = ok ? 'Tilt is on. Hold the device flat; tap Recenter to set flat.' : 'This page can\'t read motion here. Drag on the screen instead.';
+  $('recBtn').hidden = !ok;
+});
+$('recBtn').addEventListener('click', () => selfTilt.recenter());
+
+
+function resize() {
+  const w = innerWidth || 960, h = innerHeight || 540;
+  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+
+/* ---------- boot ---------- */
+function boot(data) {
+  data = data || {};
+  if (Number.isInteger(data.li) && data.li >= 0 && data.li < LEVELS.length) state.li = data.li;
+  resize(); syncSettings(); setupPairing();
+  tray = buildTray(LEVELS[state.li]); ball = newBall(tray); buildMeshes(state.li);
+  anchor.set(ball.p.x, ball.p.y, ball.p.z);
+  showPanel('Octopi in the Neighborhood', 'Squidge the octopus is rolling home in a glass ball. Tilt the tray to reach the open clam before time runs out, and grab pearls on the way.', state.li ? `Play from tray ${state.li + 1}` : 'Play');
+  hud();
+  if (!window.__OCTOPI_RENDERER__) { let last = performance.now(); const loop = n => { frame((n - last) / 1000); last = n; requestAnimationFrame(loop); }; requestAnimationFrame(loop); }
+}
+window.claude?.hot?.snapshot?.(() => ({ li: state.li }));
+if (window.claude?.hot?.ready) window.claude.hot.ready(boot); else boot(window.claude?.hot?.data ?? {});
+window.__octopi = { frame, state, go, get yaw() { return yaw; }, get ball() { return ball; }, get tray() { return tray; }, keys, settings, toggleView, phones, onPad };

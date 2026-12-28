@@ -1,0 +1,48 @@
+// Smoke test of the whole game page in Node: real Three.js scene, a fake renderer, simulated phone tilt.
+// Run: NODE_PATH=<dir with jsdom> node tests/smoke.test.mjs
+import { createRequire } from 'module';
+import fs from 'fs';
+const require = createRequire(process.env.JSDOM_FROM || import.meta.url);
+const { JSDOM } = require('jsdom');
+const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8').replace(/<script[\s\S]*?<\/script>/g, '');
+const dom = new JSDOM(html, { url: 'https://hayjorg.github.io/test/', pretendToBeVisual: true });
+const w = dom.window;
+w.matchMedia = () => ({ matches: false, addEventListener() {} });
+let rendered = 0;
+w.__OCTOPI_RENDERER__ = () => ({ setPixelRatio() {}, setSize() {}, render() { rendered++; }, shadowMap: {} });
+w.WebSocket = class { constructor() { setTimeout(() => this.onopen && this.onopen(), 0); } send(s) { (w.__sent ||= []).push(s); } close() {} };
+for (const k of ['window', 'document', 'navigator', 'localStorage', 'location', 'screen', 'innerWidth', 'innerHeight', 'matchMedia', 'WebSocket', 'getComputedStyle']) {
+  try { Object.defineProperty(globalThis, k, { value: w[k], configurable: true, writable: true }); } catch (e) {}
+}
+globalThis.addEventListener = w.addEventListener.bind(w);
+globalThis.requestAnimationFrame = () => 0;
+const errors = []; w.addEventListener('error', e => errors.push(e.message));
+await import('../js/game.js');
+const { buildTray, tilePath, autopilot } = await import('../js/physics.js');
+const G = w.__octopi;
+let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
+ok(!!G && G.state.mode === 'title' && rendered === 0, 'page boots to the title screen');
+ok(w.document.getElementById('pCode').textContent.length === 4, 'pairing code shows on the GitHub host');
+G.go(); for (let i = 0; i < 100; i++) G.frame(1 / 60);
+ok(G.state.mode === 'play', 'play starts after the ready pause');
+G.keys.add('ArrowUp'); const z0 = G.ball.p.z; for (let i = 0; i < 30; i++) G.frame(1 / 60); G.keys.delete('ArrowUp');
+ok(G.ball.p.z < z0 - 0.1, 'arrow up rolls the ball forward');
+G.toggleView(); for (let i = 0; i < 10; i++) G.frame(1 / 60);
+ok(G.settings.view === 'first' && !w.document.getElementById('fp').hidden, 'first-person view turns on');
+G.toggleView();
+// finish every tray with a simulated phone that tilts toward the next tile
+for (let li = 0; li < 3; li++) {
+  if (li > 0) { G.go(); for (let i = 0; i < 100; i++) G.frame(1 / 60); }
+  const path = tilePath(G.tray), st = {}; let f = 0;
+  while (G.state.mode === 'play' && f++ < 60 * 120) {
+    const a = autopilot(path, G.ball, st), dx = a.sx, dz = -a.sy, y = G.yaw;
+    const sx = dx * Math.cos(y) + dz * -Math.sin(y), sy = dx * -Math.sin(y) + dz * -Math.cos(y);
+    G.onPad({ k: 'pad', id: 'testphone', x: sx, y: sy, vw: 0, go: 0 });
+    G.frame(1 / 60);
+  }
+  ok(G.state.mode === 'clear', `tray ${li + 1} (${G.tray.name}) cleared with phone tilt, ${G.state.timeLeft.toFixed(1)} s left`);
+}
+G.go(); ok(G.state.mode === 'finish', 'last tray leads to the total score');
+ok(rendered > 100, `rendered ${rendered} frames`);
+ok(errors.length === 0, 'no page errors ' + errors.join('; '));
+process.exit(fails ? 1 : 0);

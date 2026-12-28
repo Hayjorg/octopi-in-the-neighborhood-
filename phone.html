@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Octopi controller</title>
+<meta name="claude:search" content="The phone controller for Octopi in the Neighborhood: hold the phone flat like a tray and tilt it to roll the octopus ball on the big screen. Recenter, view switch, sensitivity and a thumb stick fallback.">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--coral:#ff7a6b;--sand:#ffe8b0;--ink:#f4fbff;--bg:#063b4c;--card:rgba(255,255,255,.08)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);font:16px/1.4 'Baloo 2',system-ui,sans-serif;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+main{max-width:760px;margin:0 auto;padding:14px;display:grid;gap:12px}
+h1{font-size:30px;line-height:1.05;margin:0;color:var(--sand)}
+button{font:inherit;min-height:52px;border:0;border-radius:18px;background:var(--coral);color:#2b0d08;font-weight:800;font-size:20px;cursor:pointer}
+button.quiet{background:rgba(255,255,255,.14);color:var(--ink);font-weight:700;font-size:17px}
+button:active{transform:scale(.97)}
+input[type=text]{font:inherit;font-size:28px;letter-spacing:.2em;text-transform:uppercase;width:7ch;text-align:center;border-radius:14px;border:0;padding:6px;min-height:52px;background:#fff;color:#063b4c}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.card{background:var(--card);border-radius:20px;padding:12px}
+#status{font-weight:700}
+#pad{position:relative;aspect-ratio:1.6;max-height:40vh;width:100%;background:radial-gradient(circle,#0c6b86 0,#0a5367 70%);border-radius:24px;overflow:hidden;touch-action:none}
+#pad .ring{position:absolute;left:50%;top:50%;width:70%;aspect-ratio:1;transform:translate(-50%,-50%);border:2px dashed rgba(255,255,255,.25);border-radius:50%}
+#dot{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff 0,#e6fbff 30%,#ff7a6b 31%,#ff7a6b 60%,#e6fbff 61%);box-shadow:0 6px 18px rgba(0,0,0,.35)}
+label{display:flex;justify-content:space-between;align-items:center;gap:10px}
+input[type=range]{width:55%}
+input[type=checkbox]{width:24px;height:24px;accent-color:var(--coral)}
+.small{font-size:13px;opacity:.8}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <h1>Octopi controller</h1>
+  <section class="card" id="joinCard">
+    <p>Type the code on the big screen, then hold this phone flat like a tray.</p>
+    <div class="row"><input id="code" type="text" maxlength="4" autocomplete="off" aria-label="Code"><button id="join">Join</button></div>
+    <p class="small" id="joinMsg"></p>
+  </section>
+  <section id="playCard" hidden>
+    <div class="row"><span id="status">Connecting…</span><span class="small" id="delay"></span></div>
+    <div id="pad" aria-label="Tilt view; drag here to steer with your thumb"><div class="ring"></div><div id="dot"></div></div>
+    <div class="grid" style="margin-top:10px">
+      <button id="rec">Recenter</button>
+      <button class="quiet" id="go">Play / next</button>
+      <button class="quiet" id="view">Switch view</button>
+      <button class="quiet" id="stickBtn">Use thumb stick</button>
+    </div>
+    <div class="card" style="margin-top:10px;display:grid;gap:8px">
+      <label for="sens">Tilt needed for full roll <input id="sens" type="range" min="10" max="40" step="1"><span id="sensOut"></span></label>
+      <label for="fx">Flip left and right <input id="fx" type="checkbox"></label>
+      <label for="fy">Flip forward and back <input id="fy" type="checkbox"></label>
+    </div>
+    <p class="small">The phone senses how it's tilted. Hold it flat, screen up, in landscape, and tap Recenter whenever the ball drifts on a flat tray.</p>
+  </section>
+</main>
+<script type="module">
+import { joinRoom, canPair } from './js/net.js';
+import { tiltReader } from './js/tilt.js';
+{
+  const $ = id => document.getElementById(id);
+  const store = { get(k, d) { try { const v = localStorage.getItem('octopi.pad.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('octopi.pad.' + k, JSON.stringify(v)); } catch (e) {} } };
+  const id = store.get('id', null) || Math.random().toString(36).slice(2, 12); store.set('id', id);
+  const tilt = tiltReader();
+  Object.assign(tilt, store.get('tilt', {}));
+  $('sens').value = tilt.sens; $('sensOut').textContent = tilt.sens + '°'; $('fx').checked = !!tilt.flipX; $('fy').checked = !!tilt.flipY;
+  const saveTilt = () => store.set('tilt', { sens: tilt.sens, flipX: tilt.flipX, flipY: tilt.flipY });
+  $('sens').oninput = e => { tilt.sens = +e.target.value; $('sensOut').textContent = tilt.sens + '°'; saveTilt(); };
+  $('fx').onchange = e => { tilt.flipX = e.target.checked; saveTilt(); };
+  $('fy').onchange = e => { tilt.flipY = e.target.checked; saveTilt(); };
+  const fromHash = (location.hash.slice(1) || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+  $('code').value = fromHash || store.get('code', '');
+  let room = null, vw = 0, go = 0, stick = null, useStick = false, lastTv = 0, rtt = 0, code = '';
+  const vib = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} };
+
+  $('join').onclick = async () => {
+    code = $('code').value.toUpperCase().replace(/[^A-Z]/g, '');
+    if (code.length !== 4) { $('joinMsg').textContent = 'The code is 4 letters.'; return; }
+    if (!canPair()) { $('joinMsg').textContent = 'Open this page from the game\'s GitHub link to pair.'; return; }
+    store.set('code', code);
+    const ok = await tilt.start();
+    useStick = !ok;
+    $('joinMsg').textContent = '';
+    $('joinCard').hidden = true; $('playCard').hidden = false;
+    $('stickBtn').textContent = useStick ? 'Use tilt' : 'Use thumb stick';
+    if (!ok) $('status').textContent = 'No tilt data from this browser, so the thumb stick is on.';
+    try { await navigator.wakeLock?.request('screen'); } catch (e) {}
+    room = joinRoom(code, 'pad', onTv, () => {});
+    setInterval(() => { if (room) room.send({ k: 'ping', id, t: performance.now() }); }, 1500);
+    loop();
+  };
+  function onTv(m) {
+    if (m.k === 'tv') lastTv = performance.now();
+    if (m.k === 'pong' && m.id === id && Number.isFinite(m.t)) rtt = performance.now() - m.t;
+    if (m.k === 'buzz' && Number.isFinite(m.ms)) vib(Math.min(400, m.ms));
+  }
+  $('rec').onclick = () => { tilt.recenter(); vib(15); };
+  $('view').onclick = () => { vw++; vib(15); };
+  $('go').onclick = () => { go++; vib(15); };
+  $('stickBtn').onclick = async () => {
+    if (useStick) { const ok = await tilt.start(); if (!ok) return; useStick = false; } else useStick = true;
+    $('stickBtn').textContent = useStick ? 'Use tilt' : 'Use thumb stick';
+  };
+  const pad = $('pad'), dot = $('dot');
+  pad.addEventListener('pointerdown', e => { if (!useStick) return; stick = { id: e.pointerId, x: 0, y: 0 }; pad.setPointerCapture(e.pointerId); move(e); });
+  const move = e => { if (!stick || e.pointerId !== stick.id) return; const r = pad.getBoundingClientRect(), s = Math.min(r.width, r.height) * 0.35;
+    stick.x = Math.max(-1, Math.min(1, (e.clientX - r.left - r.width / 2) / s)); stick.y = Math.max(-1, Math.min(1, -(e.clientY - r.top - r.height / 2) / s)); };
+  pad.addEventListener('pointermove', move);
+  const up = e => { if (stick && e.pointerId === stick.id) stick = null; };
+  pad.addEventListener('pointerup', up); pad.addEventListener('pointercancel', up);
+  let lastSend = 0;
+  function loop() {
+    const t = performance.now();
+    const s = useStick ? (stick ? { x: stick.x, y: stick.y } : { x: 0, y: 0 }) : tilt.read();
+    const r = pad.getBoundingClientRect(), k = Math.min(r.width, r.height) * 0.35;
+    dot.style.transform = `translate(${s.x * k}px, ${-s.y * k}px)`;
+    if (room && t - lastSend > 33) { lastSend = t; room.send({ k: 'pad', id, x: +s.x.toFixed(3), y: +s.y.toFixed(3), vw, go }); }
+    const live = t - lastTv < 2500;
+    if (room) {
+      $('status').textContent = !room.up ? 'Connecting…' : live ? 'Connected to the big screen' : `Waiting for the big screen with code ${code}`;
+      $('delay').textContent = live && rtt ? `about ${Math.round(rtt / 2)} ms` : '';
+    }
+    requestAnimationFrame(loop);
+  }
+}
+</script>
+</body>
+</html>
