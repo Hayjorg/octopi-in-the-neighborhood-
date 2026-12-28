@@ -1,9 +1,9 @@
 // Race mode: up to 4 octopi on one tray, each with its own tilt. Empty seats go to neighbor bots.
 // Uses the same physics as solo (one step per ball), so it never changes how the ball handles.
 import * as THREE from '../vendor/three.module.min.js';
-import { T, R, newBall, step, tiltFromStick, tilePath, autopilot } from './physics.js?v=1798489390';
-import { makeSquidge } from './squidge.js?v=1798489390';
-import { PALETTE } from './look.js?v=1798489390';
+import { T, R, newBall, step, tiltFromStick, tilePath, autopilot } from './physics.js?v=1798496579';
+import { makeSquidge } from './squidge.js?v=1798496579';
+import { PALETTE } from './look.js?v=1798496579';
 
 export const RACERS = [
   { name: 'Squidge', color: PALETTE.coral },
@@ -136,7 +136,8 @@ export function makeRace({ inner }) {
       p.out = false;
       p.done = false; p.place = 0; p.pearls = 0; p.human = humans.includes(i);
       p.tag.userData.set(p.human ? `P${i + 1}` : p.name); p.tag.visible = true;
-      p.bot = {}; p.botSpeed = lo + Math.random() * (hi - lo); p.huntBias = { easy: 2.5, normal: 0.8, tricky: -1.5 }[skill] ?? 0.8; p.catchUp = { easy: 0.12, normal: 0.08, tricky: 0.03 }[skill] ?? 0.08; // sumo: easy bots pick on each other p.ballG.visible = p.pod.visible = true;
+      p.bot = {}; p.botSpeed = lo + Math.random() * (hi - lo); p.huntBias = { easy: 2.5, normal: 0.8, tricky: -1.5 }[skill] ?? 0.8; p.catchUp = { easy: 0.12, normal: 0.08, tricky: 0.03 }[skill] ?? 0.08; // sumo: easy bots pick on each other
+      p.ballG.visible = p.pod.visible = true; // everyone shows again at the start of each round
     });
   }
   function stop() { group.visible = false; tray = null; }
