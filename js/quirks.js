@@ -1,6 +1,6 @@
 // Quirky extras: hats, the ink "blub", and neighbors who chat and cheer. All made in code.
 import * as THREE from '../vendor/three.module.min.js';
-import { mat, PALETTE } from './look.js?v=1798482436';
+import { mat, PALETTE } from './look.js?v=1798488998';
 
 const std = (color, extra = {}) => mat(Object.assign({ color, roughness: 0.6 }, extra));
 
@@ -89,6 +89,7 @@ export function makeQuirks({ squidge, inner, neighbors, sfx, flash }) {
       const n = free.splice((Math.random() * free.length) | 0, 1)[0];
       n.bubble.userData.say(pick(QUIPS[kind])); n.bubble.visible = true; n.talkT = 2.6;
     }
+    if (sfx.chatter) sfx.chatter();
   }
   return {
     get hatName() { return HATS[hatIdx].name; },
