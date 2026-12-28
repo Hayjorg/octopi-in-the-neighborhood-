@@ -1,15 +1,15 @@
 // Octopi in the Neighborhood: the big-screen game. Tilt the tray, roll Squidge home.
 import * as THREE from '../vendor/three.module.min.js';
-import { mat, PALETTE } from './look.js?v=1798489309';
-import { LEVELS } from './levels.js?v=1798489309';
-import { T, R, buildTray, newBall, step, tiltFromStick } from './physics.js?v=1798489309';
-import { makeSquidge } from './squidge.js?v=1798489309';
-import { joinRoom, canPair, makeCode } from './net.js?v=1798489309';
-import { tiltReader } from './tilt.js?v=1798489309';
-import { makeJuice } from './juice.js?v=1798489309';
-import { makeQuirks } from './quirks.js?v=1798489309';
-import { makeSound } from './sound.js?v=1798489309';
-import { makeRace, RACERS, sumoRows, shrinkRaft, GRAB_ROWS, GRAB_TIME } from './race.js?v=1798489309';
+import { mat, PALETTE } from './look.js?v=1798489390';
+import { LEVELS } from './levels.js?v=1798489390';
+import { T, R, buildTray, newBall, step, tiltFromStick } from './physics.js?v=1798489390';
+import { makeSquidge } from './squidge.js?v=1798489390';
+import { joinRoom, canPair, makeCode } from './net.js?v=1798489390';
+import { tiltReader } from './tilt.js?v=1798489390';
+import { makeJuice } from './juice.js?v=1798489390';
+import { makeQuirks } from './quirks.js?v=1798489390';
+import { makeSound } from './sound.js?v=1798489390';
+import { makeRace, RACERS, sumoRows, shrinkRaft, GRAB_ROWS, GRAB_TIME } from './race.js?v=1798489390';
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -253,12 +253,13 @@ function onPad(m) {
   if (m.k !== 'pad') return;
   let p = phones.get(m.id);
   const fresh = !p;
-  if (!p) { p = { vw: m.vw | 0, go: m.go | 0, ht: m.ht | 0, bb: m.bb | 0 }; phones.set(m.id, p); }
+  if (!p) { p = { vw: m.vw | 0, go: m.go | 0, ht: m.ht | 0, bb: m.bb | 0, ps: m.ps | 0 }; phones.set(m.id, p); }
   p.x = clamp(+m.x || 0, -1, 1); p.y = clamp(+m.y || 0, -1, 1); p.last = performance.now();
   if ((m.vw | 0) > p.vw) toggleView(); p.vw = m.vw | 0;
   if ((m.go | 0) > p.go) go(); p.go = m.go | 0;
   if ((m.ht | 0) > p.ht) quirks.nextHat(); p.ht = m.ht | 0;
   if ((m.bb | 0) > p.bb) blub(); p.bb = m.bb | 0;
+  if ((m.ps | 0) > (p.ps | 0)) togglePause(); p.ps = m.ps | 0;
   if (fresh && !phoneOrder.includes(m.id)) phoneOrder.push(m.id);
   if (fresh) { flash(`Phone ${phoneOrder.indexOf(m.id) + 1} joined.`); sfx.check(); renderPairState(); }
 }
@@ -296,6 +297,7 @@ function respawn(penalty = true) {
   squidge.dizzy(1.8);
 }
 function go() {
+  if (state.paused) { togglePause(false); return; }
   audio();
   if (state.mode === 'title' || state.mode === 'finish') { state.total = 0; startLevel(state.mode === 'title' ? (state.li || 0) : 0); }
   else if (state.mode === 'clear') { if (state.li + 1 < LEVELS.length) startLevel(state.li + 1); else finish(); }
