@@ -1,6 +1,6 @@
 // Run: node tests/tilt.test.mjs  (fake orientation events, phone held flat in landscape)
 const handlers = [];
-globalThis.window = { addEventListener: (t, f) => handlers.push(f), DeviceOrientationEvent: function () {} };
+globalThis.window = { addEventListener: (t, f) => { if (t === 'deviceorientation') handlers.push(f); }, DeviceOrientationEvent: function () {} };
 globalThis.screen = { orientation: { angle: 90 } };
 const { tiltReader } = await import('../js/tilt.js');
 let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
