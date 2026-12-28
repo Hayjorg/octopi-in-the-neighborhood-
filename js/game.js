@@ -277,7 +277,7 @@ function renderPairState() {
 
 /* ---------- game flow ---------- */
 const state = { mode: 'title', li: 0, timeLeft: 60, pearls: 0, total: 0, readyT: 0, lastTick: 0 };
-let tiltCur = { x: 0, z: 0 }, yaw = 0, anchor = new THREE.Vector3(), acc = 0;
+let tiltCur = { x: 0, z: 0 }, yaw = 0, yawVel = 0, camYaw = 0, lookAhead = new THREE.Vector3(), anchor = new THREE.Vector3(), acc = 0;
 const camPos = new THREE.Vector3(0, 4, 7), camLook = new THREE.Vector3();
 const DT = 1 / 120;
 
@@ -285,7 +285,7 @@ function startLevel(i) {
   state.li = i; tray = buildTray(LEVELS[i]); tray.checkpointAt = null; ball = newBall(tray);
   buildMeshes(i);
   state.timeLeft = tray.time; state.pearls = 0; state.mode = 'ready'; state.readyT = 1.4;
-  tiltCur = { x: 0, z: 0 }; yaw = 0; anchor.set(ball.p.x, ball.p.y, ball.p.z);
+  tiltCur = { x: 0, z: 0 }; yaw = 0; yawVel = 0; camYaw = 0; anchor.set(ball.p.x, ball.p.y, ball.p.z);
   camPos.set(0, 3.4, 6.5);
   hidePanel(); flash(LEVELS[i].name);
   hud();
@@ -294,7 +294,7 @@ function respawn(penalty = true) {
   Object.assign(ball, newBall(tray));
   anchor.set(ball.p.x, ball.p.y, ball.p.z);
   tiltCur = { x: 0, z: 0 };
-  yaw = tray.checkpointAt ? yaw : 0;
+  if (!tray.checkpointAt) { yaw = 0; camYaw = 0; } yawVel = 0;
   if (penalty) { state.timeLeft = Math.max(0, state.timeLeft - 3); flash('Splash! Back to the mailbox, minus 3 seconds.'); }
   squidge.dizzy(1.8);
 }
@@ -339,10 +339,10 @@ function frame(dt) {
   const playing = state.mode === 'play';
   if (state.mode === 'ready') { state.readyT -= dt; if (state.readyT <= 0) state.mode = 'play'; }
   // tray tilt follows the stick, eased
-  const target = playing ? tiltFromStick(st.x, st.y, yaw) : { x: 0, z: 0 };
+  const target = playing ? tiltFromStick(st.x, st.y, camYaw) : { x: 0, z: 0 };
   const e = Math.min(1, dt * 9);
   tiltCur.x += (target.x - tiltCur.x) * e; tiltCur.z += (target.z - tiltCur.z) * e;
-  if (keys.has('KeyQ')) yaw += dt * 2; if (keys.has('KeyE')) yaw -= dt * 2;
+  if (keys.has('KeyQ')) { yaw += dt * 2; camYaw += dt * 2; } if (keys.has('KeyE')) { yaw -= dt * 2; camYaw -= dt * 2; }
   // physics in fixed steps
   if (playing || state.mode === 'clear') {
     acc += dt;
@@ -366,11 +366,15 @@ function frame(dt) {
   }
   // camera heading follows the roll when moving forward-ish
   const sp = Math.hypot(ball.v.x, ball.v.z);
-  if (playing && sp > 1.2) {
+  // a soft spring swings the heading behind the roll: no snapping, small wiggles ignored, no flip when you brake
+  let pull = 0;
+  if (playing && sp > 1.5) {
     const d = wrap(Math.atan2(-ball.v.x, -ball.v.z) - yaw);
-    if (Math.abs(d) < 2) yaw += d * Math.min(1, dt * 1.1 * Math.min(1, sp / 5));
+    if (Math.abs(d) > 0.08 && Math.abs(d) < 2.2) pull = d * 2.4 * Math.min(1, sp / 6);
   }
-  yaw = wrap(yaw);
+  yawVel += (pull - 3.2 * yawVel) * dt;
+  yaw = wrap(yaw + yawVel * dt);
+  camYaw = wrap(camYaw + wrap(yaw - camYaw) * Math.min(1, dt * 4));
   // world: tilt the tray around the ball
   const a = Math.hypot(tiltCur.x, tiltCur.z);
   if (a > 1e-5) qTilt.setFromAxisAngle(axis.set(tiltCur.z / a, 0, -tiltCur.x / a), a); else qTilt.identity();
@@ -406,7 +410,7 @@ function frame(dt) {
   bubbleGeo.attributes.position.needsUpdate = true;
   // camera
   ballWorld.set(ball.p.x - anchor.x, ball.p.y - anchor.y, ball.p.z - anchor.z).applyQuaternion(qTilt);
-  fwd.set(-Math.sin(yaw), 0, -Math.cos(yaw));
+  fwd.set(-Math.sin(camYaw), 0, -Math.cos(camYaw));
   const fov = fp ? settings.fov : 55;
   if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
   if (fp) {
@@ -416,10 +420,13 @@ function frame(dt) {
     else { camera.up.copy(UP).applyQuaternion(qTilt); v3.copy(fwd).applyQuaternion(qTilt); camLook.copy(camPos).addScaledVector(v3, 4).addScaledVector(camera.up, -0.9); }
   } else {
     const falling = !ball.grounded && ball.p.y < -0.3;
-    v3.copy(fwd).multiplyScalar(-6.5); v3.y = 3.4;
-    camPos.lerp(v3, Math.min(1, dt * 6));
+    // the camera orbits on a circle (never cuts across), pulls back a little at speed and looks ahead of the roll
+    v3.copy(fwd).multiplyScalar(-(6.5 + Math.min(1.5, sp * 0.12))); v3.y = 3.4 + Math.min(0.6, sp * 0.05);
+    camPos.lerp(v3, Math.min(1, dt * 8));
     camera.position.copy(camPos); camera.up.set(0, 1, 0);
-    if (falling) camLook.copy(ballWorld); else camLook.copy(fwd).multiplyScalar(1.6).setY(0.2);
+    v3.set(clamp(ball.v.x * 0.12, -1.5, 1.5), 0, clamp(ball.v.z * 0.12, -1.5, 1.5)).applyQuaternion(qTilt);
+    lookAhead.lerp(v3, Math.min(1, dt * 3));
+    if (falling) camLook.copy(ballWorld); else camLook.copy(fwd).multiplyScalar(1.6).add(lookAhead).setY(0.2);
   }
   camera.lookAt(camLook);
   $('fp').hidden = !fp; $('fp').classList.toggle('comfort', fp && settings.comfort && sp > 4);
@@ -475,4 +482,4 @@ function boot(data) {
 }
 window.claude?.hot?.snapshot?.(() => ({ li: state.li }));
 if (window.claude?.hot?.ready) window.claude.hot.ready(boot); else boot(window.claude?.hot?.data ?? {});
-window.__octopi = { quirks, blub, frame, state, go, get yaw() { return yaw; }, get ball() { return ball; }, get tray() { return tray; }, keys, settings, toggleView, phones, onPad };
+window.__octopi = { quirks, blub, frame, state, go, get yaw() { return camYaw; }, get ball() { return ball; }, get tray() { return tray; }, keys, settings, toggleView, phones, onPad };
