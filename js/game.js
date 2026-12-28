@@ -1,15 +1,16 @@
 // Octopi in the Neighborhood: the big-screen game. Tilt the tray, roll Squidge home.
 import * as THREE from '../vendor/three.module.min.js';
-import { mat, PALETTE } from './look.js?v=1798496688';
-import { LEVELS } from './levels.js?v=1798496688';
-import { T, R, buildTray, newBall, step, tiltFromStick } from './physics.js?v=1798496688';
-import { makeSquidge } from './squidge.js?v=1798496688';
-import { joinRoom, canPair, makeCode } from './net.js?v=1798496688';
-import { tiltReader, lockScreen } from './tilt.js?v=1798496688';
-import { makeJuice } from './juice.js?v=1798496688';
-import { makeQuirks } from './quirks.js?v=1798496688';
-import { makeSound } from './sound.js?v=1798496688';
-import { makeRace, RACERS, sumoRows, shrinkRaft, GRAB_ROWS, GRAB_TIME } from './race.js?v=1798496688';
+import { mat, PALETTE } from './look.js?v=1798496922';
+import { LEVELS } from './levels.js?v=1798496922';
+import { T, R, buildTray, newBall, step, tiltFromStick } from './physics.js?v=1798496922';
+import { makeSquidge } from './squidge.js?v=1798496922';
+import { joinRoom, canPair, makeCode } from './net.js?v=1798496922';
+import { tiltReader, lockScreen } from './tilt.js?v=1798496922';
+import { makeJuice } from './juice.js?v=1798496922';
+import { makeQuirks } from './quirks.js?v=1798496922';
+import { findPads, applyPads, padMeshes, animatePads } from './pads.js?v=1798496922';
+import { makeSound } from './sound.js?v=1798496922';
+import { makeRace, RACERS, sumoRows, shrinkRaft, GRAB_ROWS, GRAB_TIME } from './race.js?v=1798496922';
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -174,6 +175,7 @@ function buildMeshes(li) {
     glow.position.y = 0.32; clam.add(glow);
     clam.userData = { hinge, glow };
   }
+  tray.pads = findPads(tray); padMeshes(tray.pads, trayG); // boosters and spring pads
   boxes = [fl];
 }
 
@@ -318,6 +320,13 @@ function clearLevel() {
   const last = state.li + 1 >= LEVELS.length;
   showPanel(`${tray.name} cleared`, `${Math.ceil(state.timeLeft)} seconds left and ${state.pearls} of ${tray.pearls.length} pearls: <b>${pts}</b> points. Total ${state.total}.`, last ? 'See total' : 'Next tray');
 }
+// boosters and springs: a sound, a sparkle, a buzz, and a one-time tip the first time you meet each kind
+const padSeen = {};
+function padFx(pd, b, seat) {
+  if (pd.kind === 'boost') { sfx.whoosh(); juice.sparkle(b.p.x, 0.3, b.p.z); buzz(40, seat); }
+  else { sfx.boing(); juice.dust(b.p.x, 0.1, b.p.z, 5); buzz(70, seat); }
+  if (!padSeen[pd.kind] && !state.race) { padSeen[pd.kind] = true; flash(pd.kind === 'boost' ? 'Booster! Zoom!' : 'Spring pad! Hop the gaps'); }
+}
 /* ---------- pause ---------- */
 const canPause = () => state.mode === 'play' || state.mode === 'ready';
 function togglePause(force) {
@@ -356,6 +365,7 @@ const v3 = new THREE.Vector3(), ballWorld = new THREE.Vector3(), fwd = new THREE
 // pearls, clam, flags, neighbors, bubbles: shared by solo and race
 function ambient(dt, playing) {
   const t = performance.now() / 1000;
+  if (tray.pads) animatePads(tray.pads, dt, t);
   tray.pearls.forEach((pe, i) => { const m = pearlMeshes[i]; m.visible = !pe.got; m.position.set(pe.x, 0.45 + Math.sin(t * 2.5 + i) * 0.06, pe.z); });
   if (clam) { clam.userData.hinge.rotation.x = -0.75 - Math.sin(t * 1.6) * 0.15; clam.userData.glow.scale.setScalar(1 + Math.sin(t * 4) * 0.12); }
   for (const cp of tray.checkpoints) if (cp.flag) cp.flag.rotation.z = (tray.checkpointAt === cp || cp.hit) ? -1.2 : 0;
@@ -481,6 +491,7 @@ function raceFrame(dt) {
   const evs = race.update(dt, state.mode === 'play', stickFor);
   for (const e of evs) {
     if (e.k === 'pearl') { sfx.pearl(); if (e.p.human) buzz(25, e.p.i); juice.sparkle(e.p.ball.p.x, 0.45, e.p.ball.p.z); }
+    else if (e.k === 'boost' || e.k === 'spring') { if (e.p.human) padFx(e.pad, e.p.ball, e.p.i); else if (e.k === 'spring') sfx.boing(); }
     else if (e.k === 'check') sfx.check();
     else if (e.k === 'bump') sfx.bump(e.v);
     else if (e.k === 'clonk') { sfx.post(); if (e.humans) buzz(40); /* everyone feels a clonk */ juice.shake(Math.min(0.3, e.v * 0.04)); }
@@ -551,6 +562,8 @@ function frame(dt) {
       acc -= DT;
       const ev = step(tray, ball, state.mode === 'clear' ? { x: 0, z: 0 } : tiltCur, DT);
       if (state.mode !== 'play') continue;
+      const pd = tray.pads && applyPads(tray.pads, ball, DT);
+      if (pd) padFx(pd, ball);
       if (ev.impact > 2.5) { sfx.bump(ev.impact); if (ev.impact > 4) { juice.dust(ball.p.x, ball.p.y, ball.p.z, ev.impact); juice.shake(ev.impact * 0.03); } }
       if (ev.post) { sfx.post(); buzz(30); juice.pop(ball.p.x, ball.p.y, ball.p.z, THEMES[state.li % THEMES.length].post); juice.shake(0.12); }
       if (ev.pearl) { state.pearls++; sfx.pearl(); buzz(20); juice.sparkle(ev.pearl.x, 0.45, ev.pearl.z); if (Math.random() < 0.4) quirks.event('pearl'); }
@@ -688,4 +701,4 @@ function boot(data) {
 }
 window.claude?.hot?.snapshot?.(() => ({ li: state.li }));
 if (window.claude?.hot?.ready) window.claude.hot.ready(boot); else boot(window.claude?.hot?.data ?? {});
-window.__octopi = { togglePause, restartRound, quality, race, startRace, startSumo, startGrab, toTitle, phoneOrder, quirks, blub, frame, state, go, get yaw() { return camYaw; }, get ball() { return ball; }, get tray() { return tray; }, keys, settings, toggleView, phones, onPad };
+window.__octopi = { LEVELS_N: LEVELS.length, togglePause, restartRound, quality, race, startRace, startSumo, startGrab, toTitle, phoneOrder, quirks, blub, frame, state, go, get yaw() { return camYaw; }, get ball() { return ball; }, get tray() { return tray; }, keys, settings, toggleView, phones, onPad };

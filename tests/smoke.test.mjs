@@ -43,7 +43,7 @@ G.toggleView(); for (let i = 0; i < 10; i++) G.frame(1 / 60);
 ok(G.settings.view === 'first' && !w.document.getElementById('fp').hidden, 'first-person view turns on');
 G.toggleView();
 // finish every tray with a simulated phone that tilts toward the next tile
-for (let li = 0; li < 3; li++) {
+for (let li = 0; li < G.LEVELS_N; li++) {
   if (li > 0) { G.go(); for (let i = 0; i < 100; i++) G.frame(1 / 60); }
   const path = tilePath(G.tray), st = {}; let f = 0;
   while (G.state.mode === 'play' && f++ < 60 * 120) {
@@ -71,6 +71,7 @@ ok(G.state.race && G.tray.name === 'Mailbox pier', 'next race tray starts');
 ok(G.race.players.every(p => p.ballG.visible && p.pod.visible), 'every racer is visible again in the next round');
 G.toTitle(); G.frame(1 / 60); ok(G.state.mode === 'title' && !G.state.race, 'menu returns to the title');
 // sumo raft: the player holds still; bots shove, the raft shrinks, someone wins
+for (const [id, ph] of G.phones) if (id !== G.phoneOrder[0]) ph.last = -1e9;
 G.startSumo(); const tiles0 = G.tray.grid.flat().filter(Boolean).length; let sf = 0;
 while (G.state.mode !== 'raceDone' && sf++ < 60 * 200) { G.onPad({ k: 'pad', id: G.phoneOrder[0], x: 0, y: 0, vw: 0, go: 0, ht: 1, bb: 1 }); G.frame(1 / 60); }
 const sres = G.race.results(), tiles1 = G.tray.grid.flat().filter(Boolean).length;
@@ -79,6 +80,7 @@ ok(tiles1 < tiles0, `raft shrank from ${tiles0} to ${tiles1} tiles`);
 G.go(); for (let i = 0; i < 10; i++) G.frame(1 / 60); ok(G.state.sumo && G.state.race, 'Sumo again restarts the raft');
 ok(G.race.players.every(p => p.ballG.visible && p.pod.visible), 'octopi knocked off last round are back on the raft');
 // pearl grab: bots chase pearls for 60 seconds; pearls keep coming back
+for (const [id, ph] of G.phones) if (id !== G.phoneOrder[0]) ph.last = -1e9; // only the test phone is still holding on
 G.startGrab(); let gf = 0;
 while (G.state.mode !== 'raceDone' && gf++ < 60 * 70) { G.onPad({ k: 'pad', id: G.phoneOrder[0], x: 0, y: 0, vw: 0, go: 0, ht: 1, bb: 1 }); G.frame(1 / 60); }
 const board = w.document.querySelector('#pText .board');
