@@ -28,6 +28,11 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
 .side.left{align-items:flex-start}
 .small{font-size:13px;opacity:.8}
 #flash{position:fixed;left:50%;top:26%;transform:translate(-50%,-10px);background:var(--panel);padding:10px 20px;border-radius:16px;font-size:22px;font-weight:700;opacity:0;transition:opacity .25s,transform .25s;pointer-events:none;text-align:center;max-width:90vw}
+#fade{position:fixed;inset:0;background:#063b4c;opacity:0;pointer-events:none}
+#fade.go{animation:fade .5s ease-out}
+@keyframes fade{from{opacity:1}to{opacity:0}}
+#panel .card{animation:pop .25s ease-out}
+@keyframes pop{from{transform:scale(.96);opacity:0}to{transform:none;opacity:1}}
 #flash.on{opacity:1;transform:translate(-50%,0)}
 #panel{position:fixed;inset:0;height:100dvh;overflow-y:auto;display:grid;place-items:center;padding:12px;background:linear-gradient(180deg,rgba(6,59,76,.15),rgba(6,59,76,.6))}
 #panel[hidden],#settings[hidden],#fp[hidden],[hidden]{display:none!important}
@@ -62,7 +67,7 @@ select{background:rgba(255,255,255,.12);border:0;border-radius:10px;padding:6px 
 #tiltBtn{font-size:20px;min-height:56px;padding:8px 22px}
 @media(max-width:600px),(max-height:520px){.card{padding:14px 16px;border-radius:22px}.card h1{font-size:28px}.card p{font-size:15px;margin-bottom:10px}.how{font-size:13px;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:6px}.how div{padding:6px 10px}
 #hTime{font-size:30px;padding:6px 12px}#hud{padding:8px}#hud .chip{font-size:14px;padding:4px 10px}#hud button{min-height:38px;padding:4px 12px;font-size:14px}#settings{top:auto;bottom:16px}}
-@media(prefers-reduced-motion:reduce){#flash{transition:none}}
+@media(prefers-reduced-motion:reduce){#flash{transition:none}#fade.go,#panel .card{animation:none}}
 </style>
 </head>
 <body>
@@ -93,6 +98,7 @@ select{background:rgba(255,255,255,.12);border:0;border-radius:10px;padding:6px 
   </div>
 </div>
 
+<div id="fade" aria-hidden="true"></div>
 <div id="flash" role="status"></div>
 
 <section id="phoneCard" hidden aria-label="Play with your phone">
@@ -136,7 +142,7 @@ select{background:rgba(255,255,255,.12);border:0;border-radius:10px;padding:6px 
 </div>
 
 <script src="vendor/qrcode.js"></script>
-<script type="module" src="js/game.js?v=1798482213"></script>
+<script type="module" src="js/game.js?v=1798482274"></script>
 <script>if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.claude) navigator.serviceWorker.register('sw.js').catch(() => {});</script>
 </body>
 </html>
