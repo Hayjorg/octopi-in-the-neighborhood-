@@ -3,8 +3,8 @@
 //   ^ v < >  booster: shoots you that way (^ is toward the far end of the tray)
 //   J        spring pad: bounces you up, keeping your speed, so you can hop gaps and walls
 import * as THREE from '../vendor/three.module.min.js';
-import { T } from './physics.js?v=1798496922';
-import { mat, PALETTE } from './look.js?v=1798496922';
+import { T } from './physics.js?v=1798497090';
+import { mat, PALETTE } from './look.js?v=1798497090';
 
 const DIRS = { '^': [0, -1], 'v': [0, 1], '<': [-1, 0], '>': [1, 0] };
 export const BOOST_SPEED = 10.5, SPRING_UP = 7, SPRING_MIN_RUN = 4.2, SPRING_MAX_RUN = 5;
