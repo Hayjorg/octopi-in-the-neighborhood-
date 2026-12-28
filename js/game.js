@@ -5,6 +5,7 @@ import { T, R, buildTray, newBall, step, tiltFromStick } from './physics.js';
 import { makeSquidge } from './squidge.js';
 import { joinRoom, canPair, makeCode } from './net.js';
 import { tiltReader } from './tilt.js';
+import { makeQuirks } from './quirks.js';
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -187,7 +188,10 @@ const sfx = {
   fall: () => tone(700, 0.7, 'sine', 0.18, 120),
   goal: () => [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone(f, 0.22, 'triangle', 0.14, null, i * 0.09)),
   tick: () => tone(1200, 0.05, 'square', 0.05),
+  blub: () => { tone(220, 0.35, 'sine', 0.25, 70); tone(330, 0.2, 'triangle', 0.08, 140, 0.05); tone(900, 0.08, 'sine', 0.06, 1400, 0.25); },
 };
+const quirks = makeQuirks({ squidge, inner, neighbors, sfx, flash });
+function blub() { if (state.mode === 'play' || state.mode === 'ready') { audio(); if (quirks.blub(ballG.position)) buzz(80); } }
 
 /* ---------- input ---------- */
 const keys = new Set();
@@ -195,6 +199,8 @@ addEventListener('keydown', e => {
   if (e.target && /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
   keys.add(e.code); audio();
   if (e.code === 'KeyV') toggleView();
+  if (e.code === 'KeyB') blub();
+  if (e.code === 'KeyH') quirks.nextHat();
   if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); go(); }
   if (e.code === 'KeyR' && state.mode === 'play') respawn(false);
 });
@@ -228,7 +234,8 @@ function readStick() {
   }
   if (selfTilt.live) { const s = selfTilt.read(); x += s.x; y += s.y; src = 'tilt'; }
   const t = performance.now();
-  for (const p of phones.values()) if (t - p.last < 1500) { x += p.x; y += p.y; src = 'phone'; break; }
+  let ph = null; for (const p of phones.values()) if (t - p.last < 1500 && (!ph || p.last > ph.last)) ph = p; // newest phone steers
+  if (ph) { x += ph.x; y += ph.y; src = 'phone'; }
   return { x: clamp(x, -1, 1), y: clamp(y, -1, 1), src };
 }
 
@@ -252,10 +259,12 @@ function onPad(m) {
   if (m.k !== 'pad') return;
   let p = phones.get(m.id);
   const fresh = !p;
-  if (!p) { p = { vw: m.vw | 0, go: m.go | 0 }; phones.set(m.id, p); }
+  if (!p) { p = { vw: m.vw | 0, go: m.go | 0, ht: m.ht | 0, bb: m.bb | 0 }; phones.set(m.id, p); }
   p.x = clamp(+m.x || 0, -1, 1); p.y = clamp(+m.y || 0, -1, 1); p.last = performance.now();
   if ((m.vw | 0) > p.vw) toggleView(); p.vw = m.vw | 0;
   if ((m.go | 0) > p.go) go(); p.go = m.go | 0;
+  if ((m.ht | 0) > p.ht) quirks.nextHat(); p.ht = m.ht | 0;
+  if ((m.bb | 0) > p.bb) blub(); p.bb = m.bb | 0;
   if (fresh) { flash('A phone joined.'); sfx.check(); renderPairState(); }
 }
 function buzz(ms) { if (room) room.send({ k: 'buzz', ms }); }
@@ -303,7 +312,7 @@ function clearLevel() {
   state.mode = 'clear';
   const pts = Math.ceil(state.timeLeft) * 10 + state.pearls * 50;
   state.total += pts;
-  sfx.goal(); buzz(250); squidge.splat(0.6);
+  sfx.goal(); buzz(250); squidge.splat(0.6); quirks.event('clear');
   const last = state.li + 1 >= LEVELS.length;
   showPanel(`${tray.name} cleared`, `${Math.ceil(state.timeLeft)} seconds left and ${state.pearls} of ${tray.pearls.length} pearls: <b>${pts}</b> points. Total ${state.total}.`, last ? 'See total' : 'Next tray');
 }
@@ -343,9 +352,9 @@ function frame(dt) {
       if (state.mode !== 'play') continue;
       if (ev.impact > 2.5) sfx.bump(ev.impact);
       if (ev.post) { sfx.post(); buzz(30); }
-      if (ev.pearl) { state.pearls++; sfx.pearl(); buzz(20); }
+      if (ev.pearl) { state.pearls++; sfx.pearl(); buzz(20); if (Math.random() < 0.4) quirks.event('pearl'); }
       if (ev.checkpoint) { sfx.check(); buzz(60); flash('Mailbox checkpoint'); }
-      if (ev.fell) { sfx.fall(); buzz(200); respawn(true); }
+      if (ev.fell) { sfx.fall(); buzz(200); respawn(true); quirks.event('fall'); }
       if (ev.goal) { clearLevel(); break; }
     }
     if (playing) {
@@ -390,6 +399,7 @@ function frame(dt) {
   for (const cp of tray.checkpoints) if (cp.flag) cp.flag.rotation.z = tray.checkpointAt === cp ? -1.2 : 0;
   // neighbors bob and wave their tentacles
   for (const { nb, phase } of neighbors) { const k = t * 1.4 + phase; v3.set(Math.sin(k) * 3, 0, Math.cos(k * 0.7) * 2); nb.update(dt, v3, 0, false); }
+  quirks.update(dt, t, playing);
   // bubbles rise
   for (let i = 0; i < BN; i++) { let y = bubblePos[i * 3 + 1] + dt * (0.6 + (i % 5) * 0.15); if (y > 14) y = -16; bubblePos[i * 3 + 1] = y; }
   bubbleGeo.attributes.position.needsUpdate = true;
@@ -431,6 +441,8 @@ $('sHorizon').addEventListener('change', e => { settings.horizon = e.target.chec
 $('sComfort').addEventListener('change', e => { settings.comfort = e.target.checked; saveSettings(); });
 $('sSound').addEventListener('change', e => { settings.sound = e.target.checked; saveSettings(); if (settings.sound) audio(); });
 $('viewBtn').addEventListener('click', toggleView);
+$('hatBtn').addEventListener('click', () => { audio(); quirks.nextHat(); });
+$('blubBtn').addEventListener('click', blub);
 $('setBtn').addEventListener('click', () => { $('settings').hidden = !$('settings').hidden; });
 $('setClose').addEventListener('click', () => { $('settings').hidden = true; });
 $('go').addEventListener('click', go);
@@ -462,4 +474,4 @@ function boot(data) {
 }
 window.claude?.hot?.snapshot?.(() => ({ li: state.li }));
 if (window.claude?.hot?.ready) window.claude.hot.ready(boot); else boot(window.claude?.hot?.data ?? {});
-window.__octopi = { frame, state, go, get yaw() { return yaw; }, get ball() { return ball; }, get tray() { return tray; }, keys, settings, toggleView, phones, onPad };
+window.__octopi = { quirks, blub, frame, state, go, get yaw() { return yaw; }, get ball() { return ball; }, get tray() { return tray; }, keys, settings, toggleView, phones, onPad };

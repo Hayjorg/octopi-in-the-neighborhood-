@@ -16,6 +16,7 @@ export function makeSquidge(color = 0xff7a6b) {
   const body = new THREE.Group(); group.add(body);
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 20, 16), skin);
   head.scale.set(1, 1.2, 0.98); head.position.y = 0.06; body.add(head);
+  const hatSpot = new THREE.Group(); hatSpot.position.y = 0.29; body.add(hatSpot); // hats sit here
   for (const [x, y, z, s] of [[0.09, 0.17, -0.1, 0.035], [-0.11, 0.12, -0.12, 0.028], [0.02, 0.24, -0.06, 0.03], [-0.04, 0.2, 0.12, 0.03]]) {
     const d = new THREE.Mesh(new THREE.SphereGeometry(s, 8, 6), spots); d.position.set(x, y, z); body.add(d);
   }
@@ -85,5 +86,5 @@ export function makeSquidge(color = 0xff7a6b) {
     }
     group.visible = !fp;
   }
-  return { group, update, dizzy(sec = 1.6) { dizzy = sec; }, splat(v = 1) { splat = Math.min(1, splat + v); } };
+  return { group, update, hatSpot, dizzy(sec = 1.6) { dizzy = sec; }, splat(v = 1) { splat = Math.min(1, splat + v); } };
 }

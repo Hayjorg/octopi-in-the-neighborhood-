@@ -52,6 +52,7 @@ select{background:rgba(255,255,255,.12);border:0;border-radius:10px;padding:6px 
 #fp svg{position:absolute;inset:0;width:100%;height:100%}
 #fp .vig{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 55%,transparent 55%,rgba(6,30,40,.0) 60%,rgba(6,30,40,.55) 100%);opacity:.6;transition:opacity .4s}
 #fp.comfort .vig{opacity:1;background:radial-gradient(ellipse at 50% 55%,transparent 38%,rgba(6,30,40,.75) 85%)}
+.row2{display:flex;gap:8px}
 #tiltRow{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
 @media(max-width:600px){#hTime{font-size:34px}#settings{top:auto;bottom:16px}.card{padding:18px}}
 @media(prefers-reduced-motion:reduce){#flash{transition:none}}
@@ -78,6 +79,7 @@ select{background:rgba(255,255,255,.12);border:0;border-radius:10px;padding:6px 
   <div class="chip" id="hTime" aria-live="polite">60</div>
   <div class="side">
     <button class="quiet" id="viewBtn">Inside the ball</button>
+    <div class="row2"><button class="quiet" id="hatBtn">Hat</button><button class="quiet" id="blubBtn">Blub</button></div>
     <button class="quiet" id="setBtn">Settings</button>
     <div class="small">Control: <span id="src">Keys</span></div>
   </div>
@@ -104,6 +106,7 @@ select{background:rgba(255,255,255,.12);border:0;border-radius:10px;padding:6px 
       <div><b>Phone</b>Hold it flat like a tray and tilt</div>
       <div><b>View</b>V or the view button: behind or inside the ball</div>
       <div><b>Camera</b>Q and E turn it; R restarts at the mailbox</div>
+      <div><b>Silly</b>H swaps Squidge's hat; B makes an ink blub</div>
     </div>
     <div id="tiltRow"><button class="quiet" id="tiltBtn">Tilt this device</button><button class="quiet" id="recBtn" hidden>Recenter</button><span class="small" id="tiltMsg"></span></div>
     <div id="pairBox">
