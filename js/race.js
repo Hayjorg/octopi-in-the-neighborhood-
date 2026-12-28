@@ -1,9 +1,9 @@
 // Race mode: up to 4 octopi on one tray, each with its own tilt. Empty seats go to neighbor bots.
 // Uses the same physics as solo (one step per ball), so it never changes how the ball handles.
 import * as THREE from '../vendor/three.module.min.js';
-import { T, R, newBall, step, tiltFromStick, tilePath, autopilot } from './physics.js?v=1798489045';
-import { makeSquidge } from './squidge.js?v=1798489045';
-import { PALETTE } from './look.js?v=1798489045';
+import { T, R, newBall, step, tiltFromStick, tilePath, autopilot } from './physics.js?v=1798489191';
+import { makeSquidge } from './squidge.js?v=1798489191';
+import { PALETTE } from './look.js?v=1798489191';
 
 export const RACERS = [
   { name: 'Squidge', color: PALETTE.coral },
@@ -62,6 +62,9 @@ export const GRAB_ROWS = [
   'WWWWWWWWWWW',
 ];
 export const GRAB_TIME = 60;
+export const SHRINK_EVERY = 9, WAVE_EVERY = 5;
+// how fast neighbor bots are, by the Neighbors setting
+export const SKILL = { easy: [0.5, 0.72], normal: [0.68, 0.95], tricky: [0.9, 1.1] };
 // move a collected pearl to a random floor tile away from everyone
 function respawnPearl(tray, pe, players) {
   for (let k = 0; k < 40; k++) {
@@ -74,23 +77,33 @@ function respawnPearl(tray, pe, players) {
   }
   pe.got = false;
 }
-// a grab bot: roll to the nearest pearl
-function grabBot(p, tray) {
-  const b = p.ball; let best = null, bd = 1e9;
-  for (const pe of tray.pearls) { if (pe.got) continue; const d = Math.hypot(pe.x - b.p.x, pe.z - b.p.z); if (d < bd) { bd = d; best = pe; } }
+// a grab bot: roll to the best pearl, skipping ones another octopus is clearly closer to, so bots spread out
+export function grabBot(p, tray, players) {
+  const b = p.ball; let best = null, bc = 1e9;
+  for (const pe of tray.pearls) {
+    if (pe.got) continue;
+    const d = Math.hypot(pe.x - b.p.x, pe.z - b.p.z);
+    const rival = players.some(o => o !== p && !o.done && Math.hypot(pe.x - o.ball.p.x, pe.z - o.ball.p.z) < d - 1);
+    const cost = d + (rival ? 5 : 0);
+    if (cost < bc) { bc = cost; best = pe; }
+  }
   if (!best) return { x: 0, y: 0 };
   const dx = best.x - b.p.x, dz = best.z - b.p.z, d = Math.hypot(dx, dz) || 1, want = Math.min(4, d * 1.4);
   const vx = dx / d * want - b.v.x, vz = dz / d * want - b.v.z;
   return { x: Math.max(-1, Math.min(1, vx * 0.35)), y: Math.max(-1, Math.min(1, -vz * 0.35)) };
 }
 // a sumo bot: chase the nearest octopus and shove it outward, but back off from the edge
-function sumoBot(p, players, tray) {
+export function sumoBot(p, players, tray) {
   const m = (tray.W - 1) / 2 * T, b = p.ball, edge = (tray.sumoR + 0.4) * T;
   const dc = Math.hypot(b.p.x - m, b.p.z - m);
   let tx = m, tz = m;
-  const foes = players.filter(o => o !== p && !o.done);
-  let foe = null, best = 1e9;
-  for (const o of foes) { const d = Math.hypot(o.ball.p.x - b.p.x, o.ball.p.z - b.p.z); if (d < best) { best = d; foe = o; } }
+  if (!(p.bot.n > 0) || !p.bot.foe || p.bot.foe.done) { // a bot looks around about three times a second
+    p.bot.n = 30 + ((Math.random() * 20) | 0);
+    let best = 1e9; p.bot.foe = null;
+    for (const o of players) { if (o === p || o.done) continue; const d = Math.hypot(o.ball.p.x - b.p.x, o.ball.p.z - b.p.z) + (o.human ? (p.huntBias || 0) : 0); if (d < best) { best = d; p.bot.foe = o; } }
+  }
+  p.bot.n--;
+  const foe = p.bot.foe;
   if (foe && dc < edge - 1.8) { const ox = foe.ball.p.x - m, oz = foe.ball.p.z - m, ol = Math.hypot(ox, oz) || 1; tx = foe.ball.p.x + ox / ol * 0.8; tz = foe.ball.p.z + oz / ol * 0.8; }
   const dx = tx - b.p.x, dz = tz - b.p.z, d = Math.hypot(dx, dz) || 1, want = Math.min(4.5, d * 1.6);
   const vx = dx / d * want - b.v.x, vz = dz / d * want - b.v.z;
@@ -108,11 +121,12 @@ export function makeRace({ inner }) {
     const tag = nameTag(r.color); group.add(ballG, pod, tag);
     return { i, ...r, ballG, pod, sq, tag, ball: null, cp: null, done: false, place: 0, pearls: 0, human: false, bot: {}, botSpeed: 1, lastV: new THREE.Vector3() };
   });
-  let tray = null, path = [], t = 0, places = 0, firstHome = 0, mode = 'race', alive = 0;
+  let tray = null, path = [], t = 0, places = 0, firstHome = 0, mode = 'race', alive = 0, shrinkT = 0, warned = false, waveT = 0, waves = 0;
   const v = new THREE.Vector3(), q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
 
-  function start(tr, humans, how = 'race') {
-    mode = how; tray = tr; path = mode === 'race' ? tilePath(tray) : []; t = 0; places = 0; firstHome = 0; group.visible = true; alive = players.length;
+  function start(tr, humans, how = 'race', skill = 'normal') {
+    const [lo, hi] = SKILL[skill] || SKILL.normal;
+    mode = how; tray = tr; shrinkT = SHRINK_EVERY; warned = false; waveT = WAVE_EVERY; waves = 0; path = mode === 'race' ? tilePath(tray) : []; t = 0; places = 0; firstHome = 0; group.visible = true; alive = players.length;
     const s = tray.start;
     players.forEach((p, i) => {
       tray.checkpointAt = null; p.ball = newBall(tray); p.cp = null;
@@ -122,7 +136,7 @@ export function makeRace({ inner }) {
       p.out = false;
       p.done = false; p.place = 0; p.pearls = 0; p.human = humans.includes(i);
       p.tag.userData.set(p.human ? `P${i + 1}` : p.name); p.tag.visible = true;
-      p.bot = {}; p.botSpeed = 0.7 + Math.random() * 0.35; p.ballG.visible = p.pod.visible = true;
+      p.bot = {}; p.botSpeed = lo + Math.random() * (hi - lo); p.huntBias = { easy: 2.5, normal: 0.8, tricky: -1.5 }[skill] ?? 0.8; p.catchUp = { easy: 0.12, normal: 0.08, tricky: 0.03 }[skill] ?? 0.08; // sumo: easy bots pick on each other p.ballG.visible = p.pod.visible = true;
     });
   }
   function stop() { group.visible = false; tray = null; }
@@ -133,13 +147,27 @@ export function makeRace({ inner }) {
     if (!tray) return ev;
     if (running) {
       t += dt;
+      if (mode === 'sumo') { // the raft shrinks ring by ring; once it is tiny, waves start rocking it
+        if (tray.sumoR > 1) {
+          shrinkT -= dt;
+          if (shrinkT < 2 && !warned) { warned = true; ev.push({ k: 'shrinkSoon' }); }
+          if (shrinkT <= 0) { shrinkT = SHRINK_EVERY; warned = false; if (shrinkRaft(tray, tray.sumoR - 1)) ev.push({ k: 'shrink' }); }
+        } else if ((waveT -= dt) <= 0) {
+          waveT = WAVE_EVERY - Math.min(2, waves * 0.4); waves++;
+          const a = Math.random() * Math.PI * 2, f = 1.6 + waves * 0.7;
+          for (const p of players) { if (p.done) continue; p.ball.v.x += Math.cos(a) * f; p.ball.v.z += Math.sin(a) * f; p.sq.splat(0.4); }
+          ev.push({ k: 'wave', n: waves });
+        }
+      }
       const steps = Math.min(8, Math.round(dt / DT) || 1);
+      // catch-up: in pearl grab a bot far ahead of every player eases off, and one behind pushes harder
+      const humanBest = Math.max(-1, ...players.filter(p => p.human).map(p => p.pearls));
       for (let n = 0; n < steps; n++) {
         for (const p of players) {
           if (p.done) continue;
           let st;
           if (p.human) st = stickFor(p.i);
-          else if (mode === 'grab') { const a = grabBot(p, tray); st = { x: a.x * p.botSpeed, y: a.y * p.botSpeed }; }
+          else if (mode === 'grab') { const a = grabBot(p, tray, players), k = p.botSpeed * (humanBest < 0 ? 1 : Math.max(0.55, Math.min(1.15, 1 - (p.pearls - humanBest) * p.catchUp))); st = { x: a.x * k, y: a.y * k }; }
           else if (mode === 'sumo') { const a = sumoBot(p, players, tray); st = { x: a.x * p.botSpeed, y: a.y * p.botSpeed }; }
           else { const a = autopilot(path, p.ball, p.bot); st = { x: a.sx * p.botSpeed, y: a.sy * p.botSpeed }; }
           tray.checkpointAt = p.cp;
@@ -192,11 +220,11 @@ export function makeRace({ inner }) {
     get time() { return t; },
     get mode() { return mode; },
     // race: over when every player is home, 30 s after the first gets home, or at 2 minutes
-    // sumo: over when one octopus is left, when every player has fallen off, or at 3 minutes
+    // sumo: over when one octopus is left, when every player has fallen off, or at 2 minutes
     get over() {
       if (!tray) return false;
       if (mode === 'grab') return t >= GRAB_TIME;
-      if (mode === 'sumo') return alive <= 1 || players.every(p => p.done || !p.human) || t > 180;
+      if (mode === 'sumo') return alive <= 1 || players.every(p => p.done || !p.human) || t > 120;
       return players.every(p => p.done || !p.human) || (firstHome && t - firstHome > 30) || t > 120;
     },
     crown() {

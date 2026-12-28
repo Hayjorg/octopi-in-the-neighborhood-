@@ -1,15 +1,15 @@
 // Octopi in the Neighborhood: the big-screen game. Tilt the tray, roll Squidge home.
 import * as THREE from '../vendor/three.module.min.js';
-import { mat, PALETTE } from './look.js?v=1798489045';
-import { LEVELS } from './levels.js?v=1798489045';
-import { T, R, buildTray, newBall, step, tiltFromStick } from './physics.js?v=1798489045';
-import { makeSquidge } from './squidge.js?v=1798489045';
-import { joinRoom, canPair, makeCode } from './net.js?v=1798489045';
-import { tiltReader } from './tilt.js?v=1798489045';
-import { makeJuice } from './juice.js?v=1798489045';
-import { makeQuirks } from './quirks.js?v=1798489045';
-import { makeSound } from './sound.js?v=1798489045';
-import { makeRace, RACERS, sumoRows, shrinkRaft, GRAB_ROWS, GRAB_TIME } from './race.js?v=1798489045';
+import { mat, PALETTE } from './look.js?v=1798489191';
+import { LEVELS } from './levels.js?v=1798489191';
+import { T, R, buildTray, newBall, step, tiltFromStick } from './physics.js?v=1798489191';
+import { makeSquidge } from './squidge.js?v=1798489191';
+import { joinRoom, canPair, makeCode } from './net.js?v=1798489191';
+import { tiltReader } from './tilt.js?v=1798489191';
+import { makeJuice } from './juice.js?v=1798489191';
+import { makeQuirks } from './quirks.js?v=1798489191';
+import { makeSound } from './sound.js?v=1798489191';
+import { makeRace, RACERS, sumoRows, shrinkRaft, GRAB_ROWS, GRAB_TIME } from './race.js?v=1798489191';
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -18,7 +18,7 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('octopi.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('octopi.' + k, JSON.stringify(v)); } catch (e) {} }
 };
-const settings = Object.assign({ view: 'third', fov: 85, horizon: true, comfort: true, sound: true, music: true }, store.get('settings', {}));
+const settings = Object.assign({ view: 'third', fov: 85, horizon: true, comfort: true, sound: true, music: true, bots: 'normal' }, store.get('settings', {}));
 const saveSettings = () => store.set('settings', settings);
 
 /* ---------- scene ---------- */
@@ -370,7 +370,7 @@ function humanSeats() {
   }
   return out;
 }
-const SUMO_R = 5, SHRINK_EVERY = 9;
+const SUMO_R = 5;
 const partyFocus = new THREE.Vector3(); let partyH = 14;
 // the sumo raft is drawn as a round wooden disc with a rope rim (the tiles stay for the physics)
 function raftDisc() {
@@ -389,8 +389,8 @@ function startSumo() {
   tray = buildTray({ name: 'Sumo raft', time: 180, rows: sumoRows(SUMO_R) }); tray.checkpointAt = null; tray.sumoR = SUMO_R;
   ball = newBall(tray); buildMeshes(1); raftDisc(); // wooden raft look
   ballG.visible = pod.visible = false;
-  race.start(tray, humanSeats(), 'sumo');
-  state.mode = 'ready'; state.readyT = 3; state.countShown = 0; state.shrinkT = SHRINK_EVERY; state.warned = false;
+  race.start(tray, humanSeats(), 'sumo', settings.bots);
+  state.mode = 'ready'; state.readyT = 3; state.countShown = 0; 
   hidePanel(); flash('Sumo raft: last octopus aboard wins'); hud();
 }
 function startGrab() {
@@ -399,7 +399,7 @@ function startGrab() {
   tray = buildTray({ name: 'Pearl grab', time: GRAB_TIME, rows: GRAB_ROWS }); tray.checkpointAt = null;
   ball = newBall(tray); buildMeshes(0);
   ballG.visible = pod.visible = false;
-  race.start(tray, humanSeats(), 'grab');
+  race.start(tray, humanSeats(), 'grab', settings.bots);
   state.mode = 'ready'; state.readyT = 3; state.countShown = 0; state.lastTick = 0;
   hidePanel(); flash('Pearl grab: most pearls in 60 seconds wins'); hud();
 }
@@ -409,7 +409,7 @@ function startRace(i) {
   state.race = true; state.li = i; tray = buildTray(LEVELS[i]); tray.checkpointAt = null; ball = newBall(tray);
   buildMeshes(i);
   ballG.visible = pod.visible = false;
-  race.start(tray, humanSeats());
+  race.start(tray, humanSeats(), 'race', settings.bots);
   state.mode = 'ready'; state.readyT = 3; state.countShown = 0;
   hidePanel(); flash(`Race: ${LEVELS[i].name}`); hud();
 }
@@ -426,8 +426,8 @@ function boardHtml() {
 }
 function endRace() {
   state.mode = 'raceDone';
+  race.crown(); // places for sumo survivors and pearl grab first, then read the order
   const res = race.results();
-  race.crown();
   const win = res[0];
   if (win && win.ball) juice.confetti(win.ball.p.x, 0.5, win.ball.p.z);
   sound.duck(); sfx.goal(); quirks.event('clear'); buzz(250);
@@ -463,13 +463,12 @@ function raceFrame(dt) {
     else if (e.k === 'clonk') { sfx.post(); if (e.humans) buzz(40); /* everyone feels a clonk */ juice.shake(Math.min(0.3, e.v * 0.04)); }
     else if (e.k === 'fall') { juice.splash(e.p.ball.p.x, -1, e.p.ball.p.z); sfx.splash(); if (e.p.human) { buzz(200, e.p.i); sfx.fall(); quirks.event('fall'); } }
     else if (e.k === 'home') { juice.confetti(e.p.ball.p.x, 0.5, e.p.ball.p.z); sfx.goal(); if (e.p.human) buzz(300, e.p.i); flash(`${e.p.name} is home! Place ${e.p.place}`); }
+    else if (e.k === 'shrinkSoon') { flash('The raft is shrinking!'); sfx.tick(); }
+    else if (e.k === 'shrink') { buildMeshes(1); raftDisc(); sfx.shrink(); juice.shake(0.12); }
+    else if (e.k === 'wave') { flash(e.n === 1 ? 'Waves are rocking the raft!' : 'Big wave!'); sfx.whoosh(); sfx.splash(); juice.shake(0.2 + Math.min(0.2, e.n * 0.04)); buzz(120); }
     else if (e.k === 'out') { juice.splash(e.p.ball.p.x, -1.5, e.p.ball.p.z); juice.shake(0.18); sfx.splash(); flash(`${e.p.name} fell off the raft!`); quirks.event('fall'); if (e.p.human) buzz(250, e.p.i); }
   }
-  if (state.sumo && state.mode === 'play' && tray.sumoR > 1) { // the raft shrinks ring by ring
-    state.shrinkT -= dt;
-    if (state.shrinkT < 2 && !state.warned) { state.warned = true; flash('The raft is shrinking!'); sfx.tick(); }
-    if (state.shrinkT <= 0) { state.shrinkT = SHRINK_EVERY; state.warned = false; if (shrinkRaft(tray, tray.sumoR - 1)) { buildMeshes(1); raftDisc(); sfx.shrink(); juice.shake(0.12); } }
-  }
+
   if (state.mode === 'play' && race.over) endRace();
   // the tray stays flat; the camera looks over the whole thing
   const c = race.centre;
@@ -606,7 +605,7 @@ function frame(dt) {
 /* ---------- settings ---------- */
 function syncSettings() {
   $('sView').value = settings.view; $('sFov').value = settings.fov; $('sFovOut').textContent = settings.fov + '°';
-  $('sHorizon').checked = settings.horizon; $('sComfort').checked = settings.comfort; $('sSound').checked = settings.sound; $('sMusic').checked = settings.music;
+  $('sHorizon').checked = settings.horizon; $('sComfort').checked = settings.comfort; $('sSound').checked = settings.sound; $('sMusic').checked = settings.music; $('sBots').value = settings.bots;
   $('viewBtn').textContent = settings.view === 'first' ? 'Behind the ball' : 'Inside the ball';
 }
 $('sView').addEventListener('change', e => { settings.view = e.target.value; saveSettings(); syncSettings(); });
@@ -614,6 +613,7 @@ $('sFov').addEventListener('input', e => { settings.fov = +e.target.value; saveS
 $('sHorizon').addEventListener('change', e => { settings.horizon = e.target.checked; saveSettings(); });
 $('sComfort').addEventListener('change', e => { settings.comfort = e.target.checked; saveSettings(); });
 $('sSound').addEventListener('change', e => { settings.sound = e.target.checked; saveSettings(); if (settings.sound) audio(); sound.mute(!settings.sound); });
+$('sBots').addEventListener('change', e => { settings.bots = e.target.value; saveSettings(); });
 $('sMusic').addEventListener('change', e => { settings.music = e.target.checked; saveSettings(); audio(); sound.musicOn(settings.music); });
 $('viewBtn').addEventListener('click', toggleView);
 $('hatBtn').addEventListener('click', () => { audio(); quirks.nextHat(); });
