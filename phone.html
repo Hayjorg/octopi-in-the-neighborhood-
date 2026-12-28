@@ -61,8 +61,8 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--coral)}
   </section>
 </main>
 <script type="module">
-import { joinRoom, canPair } from './js/net.js?v=1798482274';
-import { tiltReader } from './js/tilt.js?v=1798482274';
+import { joinRoom, canPair } from './js/net.js?v=1798482318';
+import { tiltReader } from './js/tilt.js?v=1798482318';
 {
   const $ = id => document.getElementById(id);
   const store = { get(k, d) { try { const v = localStorage.getItem('octopi.pad.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('octopi.pad.' + k, JSON.stringify(v)); } catch (e) {} } };
@@ -98,9 +98,10 @@ import { tiltReader } from './js/tilt.js?v=1798482274';
   function onTv(m) {
     if (m.k === 'tv') { lastTv = performance.now();
       if (Array.isArray(m.seats)) { const n = m.seats.indexOf(id), names = ['Squidge (coral)', 'Mint', 'Lemon', 'Grape'];
-        $('seat').textContent = n >= 0 && n < 4 ? `You are player ${n + 1}: ${names[n]}` : 'Watching: 4 players already'; } }
+        $('seat').textContent = n >= 0 && n < 4 ? `You are player ${n + 1}: ${names[n]}` : 'Watching: 4 players already';
+        const colors = ['#ff7a6b', '#00f5d4', '#fee440', '#9b5de5']; if (n >= 0 && n < 4) { document.documentElement.style.setProperty('--coral', colors[n]); $('dot').style.background = `radial-gradient(circle at 35% 30%,#fff 0,#e6fbff 30%,${colors[n]} 31%,${colors[n]} 60%,#e6fbff 61%)`; } } }
     if (m.k === 'pong' && m.id === id && Number.isFinite(m.t)) rtt = performance.now() - m.t;
-    if (m.k === 'buzz' && Number.isFinite(m.ms)) vib(Math.min(400, m.ms));
+    if (m.k === 'buzz' && Number.isFinite(m.ms) && (!m.id || m.id === id)) vib(Math.min(400, m.ms)); // buzzes meant for this phone or for everyone
   }
   $('rec').onclick = () => { tilt.recenter(); vib(15); };
   $('view').onclick = () => { vw++; vib(15); };
