@@ -2,16 +2,17 @@
 // The body stays upright while the ball spins around it; the tentacles trail behind the roll,
 // stretch out at speed and splay against the glass on a bump.
 import * as THREE from '../vendor/three.module.min.js';
+import { mat, PALETTE } from './look.js';
 
 const ARMS = 8, SEGS = 5, INNER = 0.43; // keep every part inside the glass (ball radius 0.5)
 
 export function makeSquidge(color = 0xff7a6b) {
   const group = new THREE.Group();
-  const skin = new THREE.MeshStandardMaterial({ color, roughness: 0.55 });
-  const spots = new THREE.MeshStandardMaterial({ color: new THREE.Color(color).multiplyScalar(0.72), roughness: 0.6 });
-  const white = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 });
-  const dark = new THREE.MeshStandardMaterial({ color: 0x1b1530, roughness: 0.4 });
-  const cheek = new THREE.MeshStandardMaterial({ color: 0xff9fb0, roughness: 0.7, transparent: true, opacity: 0.85 });
+  const skin = mat({ color, roughness: 0.55 });
+  const spots = mat({ color: new THREE.Color(color).multiplyScalar(0.72), roughness: 0.6 });
+  const white = mat({ color: 0xffffff, roughness: 0.3 });
+  const dark = mat({ color: 0x1b1530, roughness: 0.4 });
+  const cheek = mat({ color: 0xff9fb0, roughness: 0.7, transparent: true, opacity: 0.85 });
 
   const body = new THREE.Group(); group.add(body);
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 20, 16), skin);
