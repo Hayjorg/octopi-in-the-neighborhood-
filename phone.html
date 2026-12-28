@@ -42,7 +42,7 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--coral)}
     <p class="small" id="joinMsg"></p>
   </section>
   <section id="playCard" hidden>
-    <div class="row"><span id="status">Connecting…</span><span class="small" id="delay"></span></div>
+    <div class="row"><span id="status">Connecting…</span><span class="small" id="delay"></span><b id="seat"></b></div>
     <div id="pad" aria-label="Tilt view; drag here to steer with your thumb"><div class="ring"></div><div id="dot"></div></div>
     <div class="grid" style="margin-top:10px">
       <button id="rec">Recenter</button>
@@ -96,7 +96,9 @@ import { tiltReader } from './js/tilt.js';
     loop();
   };
   function onTv(m) {
-    if (m.k === 'tv') lastTv = performance.now();
+    if (m.k === 'tv') { lastTv = performance.now();
+      if (Array.isArray(m.seats)) { const n = m.seats.indexOf(id), names = ['Squidge (coral)', 'Mint', 'Lemon', 'Grape'];
+        $('seat').textContent = n >= 0 && n < 4 ? `You are player ${n + 1}: ${names[n]}` : 'Watching: 4 players already'; } }
     if (m.k === 'pong' && m.id === id && Number.isFinite(m.t)) rtt = performance.now() - m.t;
     if (m.k === 'buzz' && Number.isFinite(m.ms)) vib(Math.min(400, m.ms));
   }

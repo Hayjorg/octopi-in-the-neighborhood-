@@ -37,7 +37,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
 .how{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:14px 0;font-size:15px}
 .how div{background:rgba(255,255,255,.08);border-radius:14px;padding:8px 12px}
 .how b{display:block;color:var(--sand)}
-#pairBox{margin-top:16px;display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:center;background:rgba(255,255,255,.07);border-radius:18px;padding:12px}
+#pairBox{margin-top:4px;display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:center;background:rgba(255,255,255,.07);border-radius:18px;padding:12px}
 #pairBox p{grid-column:1/-1;margin:0}
 #pQR{width:120px;height:120px;background:#fff;border-radius:10px;padding:4px}
 #pQR svg{width:100%;height:100%}
@@ -53,6 +53,11 @@ select{background:rgba(255,255,255,.12);border:0;border-radius:10px;padding:6px 
 #fp .vig{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 55%,transparent 55%,rgba(6,30,40,.0) 60%,rgba(6,30,40,.55) 100%);opacity:.6;transition:opacity .4s}
 #fp.comfort .vig{opacity:1;background:radial-gradient(ellipse at 50% 55%,transparent 38%,rgba(6,30,40,.75) 85%)}
 .row2{display:flex;gap:8px}
+.btns{display:flex;gap:10px;flex-wrap:wrap}
+#phoneCard{position:fixed;left:16px;bottom:16px;width:min(380px,calc(100vw - 32px));background:var(--panel);border-radius:22px;padding:14px;z-index:5;box-shadow:0 12px 40px rgba(0,0,0,.35)}
+#phoneCard p{margin:4px 0 10px}
+.phead{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:20px}
+.res{margin:6px 0 14px;padding-left:0;list-style:none;display:grid;gap:4px;font-size:18px}
 #tiltRow{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
 @media(max-width:600px){#hTime{font-size:34px}#settings{top:auto;bottom:16px}.card{padding:18px}}
 @media(prefers-reduced-motion:reduce){#flash{transition:none}}
@@ -78,6 +83,7 @@ select{background:rgba(255,255,255,.12);border:0;border-radius:10px;padding:6px 
   </div>
   <div class="chip" id="hTime" aria-live="polite">60</div>
   <div class="side">
+    <button class="quiet" id="phoneBtn">Phone</button>
     <button class="quiet" id="viewBtn">Inside the ball</button>
     <div class="row2"><button class="quiet" id="hatBtn">Hat</button><button class="quiet" id="blubBtn">Blub</button></div>
     <button class="quiet" id="setBtn">Settings</button>
@@ -86,6 +92,20 @@ select{background:rgba(255,255,255,.12);border:0;border-radius:10px;padding:6px 
 </div>
 
 <div id="flash" role="status"></div>
+
+<section id="phoneCard" hidden aria-label="Play with your phone">
+  <div class="phead"><b>Play with your phone</b><button class="quiet" id="phoneClose">Close</button></div>
+  <p class="small">Scan the code, hold the phone flat like a tray, screen up, and tilt. Up to 4 phones for race mode.</p>
+  <div id="pairBox">
+      <div id="pQR"></div>
+      <div>
+        <div>Phone code</div>
+        <div id="pCode">····</div>
+        <div id="pState" class="small">Connecting…</div>
+        <div id="pUrl"></div>
+      </div>
+    </div>
+</section>
 
 <div id="settings" hidden>
   <label for="sView">View <select id="sView"><option value="third">Behind the ball</option><option value="first">Inside the ball</option></select></label>
@@ -100,24 +120,16 @@ select{background:rgba(255,255,255,.12);border:0;border-radius:10px;padding:6px 
   <div class="card">
     <h1 id="pTitle">Octopi in the Neighborhood</h1>
     <p id="pText">Loading the neighborhood…</p>
-    <button id="go">Play</button>
+    <div class="btns"><button id="go">Play</button><button class="quiet" id="raceBtn">Race (up to 4 players)</button><button class="quiet" id="menuBtn" hidden>Menu</button></div>
     <div class="how" id="how">
       <div><b>Roll</b>Arrow keys or WASD, a gamepad stick, or drag on the screen</div>
-      <div><b>Phone</b>Hold it flat like a tray and tilt</div>
+      <div><b>Phone</b>Tap Phone (top right) and scan the code, or tilt this phone</div>
       <div><b>View</b>V or the view button: behind or inside the ball</div>
       <div><b>Camera</b>Q and E turn it; R restarts at the mailbox</div>
       <div><b>Silly</b>H swaps Squidge's hat; B makes an ink blub</div>
+      <div><b>Race</b>Player 2 on I J K L, or more phones and gamepads</div>
     </div>
-    <div id="tiltRow"><button class="quiet" id="tiltBtn">Tilt this device</button><button class="quiet" id="recBtn" hidden>Recenter</button><span class="small" id="tiltMsg"></span></div>
-    <div id="pairBox">
-      <div id="pQR"></div>
-      <div>
-        <div>Phone code</div>
-        <div id="pCode">····</div>
-        <div id="pState" class="small">Connecting…</div>
-        <div id="pUrl"></div>
-      </div>
-    </div>
+    <div id="tiltRow"><button id="tiltBtn">Play by tilting this phone</button><button class="quiet" id="recBtn" hidden>Recenter</button><span class="small" id="tiltMsg"></span></div>
   </div>
 </div>
 
