@@ -46,3 +46,10 @@ That keeps every new hat, tray or neighbor cheap to make and matching the rest.
 - Textures: `textures/<theme>.jpg`, 512 px, seamless.
 - Log every generated image in `art/LOG.md` (tool, chat, prompt, what was used).
 - Prompts to copy: `art/PROMPTS.md`.
+
+## Where art comes from (cheapest that does the job first)
+1. Code: shapes, props and characters built from primitives with `mat()` and `PALETTE`. Free and always on style.
+2. Free Gemini in Hayden's Chrome: textures, concept sheets, decals, icons (prompts in `art/PROMPTS.md`).
+3. Local ComfyUI on the home PC (when it's on): many variations of one image, such as hat or neighbor color sets.
+4. Free asset packs only with a license that allows reuse (CC0 first), never ones that copy an existing game's look. Note the license in `art/LOG.md`.
+Nothing is bought.
