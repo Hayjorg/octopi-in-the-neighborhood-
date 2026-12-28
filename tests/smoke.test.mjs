@@ -48,6 +48,20 @@ for (let li = 0; li < 3; li++) {
   ok(G.state.mode === 'clear', `tray ${li + 1} (${G.tray.name}) cleared with phone tilt, ${G.state.timeLeft.toFixed(1)} s left`);
 }
 G.go(); ok(G.state.mode === 'finish', 'last tray leads to the total score');
+// race: player 1 is steered by a simulated phone, three neighbor bots fill the other seats
+G.startRace(0);
+const rpath = tilePath(G.tray), rst = {}; let rf = 0;
+while (G.state.mode !== 'raceDone' && rf++ < 60 * 130) {
+  const me = G.race.players[0]; const a = autopilot(rpath, me.ball, rst);
+  G.onPad({ k: 'pad', id: G.phoneOrder[0], x: a.sx, y: a.sy, vw: 0, go: 0, ht: 1, bb: 1 });
+  G.frame(1 / 60);
+}
+const res = G.race.results();
+ok(G.state.mode === 'raceDone' && res[0].place === 1, `race finished: winner ${res[0].name}, ${res.filter(p => p.place).length} of 4 home in ${G.race.time.toFixed(1)} s`);
+ok(G.race.players[0].human && !G.race.players[2].human, 'seat 1 is the phone player, empty seats are neighbor bots');
+G.go(); for (let i = 0; i < 30; i++) G.frame(1 / 60);
+ok(G.state.race && G.tray.name === 'Mailbox pier', 'next race tray starts');
+G.toTitle(); G.frame(1 / 60); ok(G.state.mode === 'title' && !G.state.race, 'menu returns to the title');
 ok(rendered > 100, `rendered ${rendered} frames`);
 ok(errors.length === 0, 'no page errors ' + errors.join('; '));
 process.exit(fails ? 1 : 0);

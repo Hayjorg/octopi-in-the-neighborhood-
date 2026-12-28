@@ -7,6 +7,7 @@ import { makeSquidge } from './squidge.js';
 import { joinRoom, canPair, makeCode } from './net.js';
 import { tiltReader } from './tilt.js';
 import { makeQuirks } from './quirks.js';
+import { makeRace, RACERS } from './race.js';
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -91,6 +92,7 @@ for (let i = 0; i < 7; i++) {
 const squidge = makeSquidge(0xff7a6b);
 const pod = new THREE.Group(); pod.add(squidge.group); inner.add(pod);
 squidge.group.traverse(o => { o.castShadow = false; });
+const race = makeRace({ inner });
 
 /* ---------- trays ---------- */
 const THEMES = [
@@ -192,7 +194,7 @@ const sfx = {
   blub: () => { tone(220, 0.35, 'sine', 0.25, 70); tone(330, 0.2, 'triangle', 0.08, 140, 0.05); tone(900, 0.08, 'sine', 0.06, 1400, 0.25); },
 };
 const quirks = makeQuirks({ squidge, inner, neighbors, sfx, flash });
-function blub() { if (state.mode === 'play' || state.mode === 'ready') { audio(); if (quirks.blub(ballG.position)) buzz(80); } }
+function blub() { if (!state.race && (state.mode === 'play' || state.mode === 'ready')) { audio(); if (quirks.blub(ballG.position)) buzz(80); } }
 
 /* ---------- input ---------- */
 const keys = new Set();
@@ -244,7 +246,7 @@ function readStick() {
 let room = null, code = '';
 const phoneUrl = () => new URL('phone.html#' + code, location.href).href;
 function setupPairing() {
-  if (!canPair()) { $('pairBox').innerHTML = '<p>Phone tilt control works on the GitHub version of this game. Here, play with the arrow keys, a gamepad, or by dragging on the screen.</p>'; return; }
+  if (!canPair()) { $('pairBox').innerHTML = '<p>Phone tilt works on the GitHub Pages version of this game, where this card shows a QR code to scan. In this preview, play with the arrow keys, a gamepad, or by dragging on the screen.</p>'; return; }
   const kept = store.get('code', null);
   code = kept && Date.now() - kept.t < 6 * 3600e3 ? kept.code : makeCode();
   store.set('code', { code, t: Date.now() });
@@ -252,7 +254,7 @@ function setupPairing() {
   $('pUrl').textContent = phoneUrl();
   try { if (window.qrcode) { const q = window.qrcode(0, 'M'); q.addData(phoneUrl()); q.make(); $('pQR').innerHTML = q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); } } catch (e) {}
   room = joinRoom(code, 'tv', onPad, () => renderPairState());
-  setInterval(() => { if (room) room.send({ k: 'tv', mode: state.mode, lvl: state.li }); renderPairState(); }, 900);
+  setInterval(() => { if (room) room.send({ k: 'tv', mode: state.mode, lvl: state.li, seats: phoneOrder.slice(0, 4) }); renderPairState(); }, 900);
 }
 function onPad(m) {
   if (typeof m.id !== 'string' || m.id.length > 40) return;
@@ -266,7 +268,8 @@ function onPad(m) {
   if ((m.go | 0) > p.go) go(); p.go = m.go | 0;
   if ((m.ht | 0) > p.ht) quirks.nextHat(); p.ht = m.ht | 0;
   if ((m.bb | 0) > p.bb) blub(); p.bb = m.bb | 0;
-  if (fresh) { flash('A phone joined.'); sfx.check(); renderPairState(); }
+  if (fresh && !phoneOrder.includes(m.id)) phoneOrder.push(m.id);
+  if (fresh) { flash(`Phone ${phoneOrder.indexOf(m.id) + 1} joined.`); sfx.check(); renderPairState(); }
 }
 function buzz(ms) { if (room) room.send({ k: 'buzz', ms }); }
 function renderPairState() {
@@ -282,6 +285,7 @@ const camPos = new THREE.Vector3(0, 4, 7), camLook = new THREE.Vector3();
 const DT = 1 / 120;
 
 function startLevel(i) {
+  if (state.race) { state.race = false; race.stop(); ballG.visible = pod.visible = true; }
   state.li = i; tray = buildTray(LEVELS[i]); tray.checkpointAt = null; ball = newBall(tray);
   buildMeshes(i);
   state.timeLeft = tray.time; state.pearls = 0; state.mode = 'ready'; state.readyT = 1.4;
@@ -303,6 +307,7 @@ function go() {
   if (state.mode === 'title' || state.mode === 'finish') { state.total = 0; startLevel(state.mode === 'title' ? (state.li || 0) : 0); }
   else if (state.mode === 'clear') { if (state.li + 1 < LEVELS.length) startLevel(state.li + 1); else finish(); }
   else if (state.mode === 'timeup') startLevel(state.li);
+  else if (state.mode === 'raceDone') startRace((state.li + 1) % LEVELS.length);
 }
 function finish() {
   state.mode = 'finish';
@@ -317,8 +322,8 @@ function clearLevel() {
   const last = state.li + 1 >= LEVELS.length;
   showPanel(`${tray.name} cleared`, `${Math.ceil(state.timeLeft)} seconds left and ${state.pearls} of ${tray.pearls.length} pearls: <b>${pts}</b> points. Total ${state.total}.`, last ? 'See total' : 'Next tray');
 }
-function showPanel(title, text, btn) { $('pTitle').textContent = title; $('pText').innerHTML = text; $('go').textContent = btn; $('panel').hidden = false; const t = state.mode === 'title'; $('pairBox').hidden = !t; $('how').hidden = !t; $('tiltRow').hidden = !t || !tiltOK; }
-function hidePanel() { $('panel').hidden = true; }
+function showPanel(title, text, btn) { $('pTitle').textContent = title; $('pText').innerHTML = text; $('go').textContent = btn; $('panel').hidden = false; const t = state.mode === 'title'; $('menuBtn').hidden = t; $('raceBtn').hidden = !(t || state.mode === 'raceDone'); $('raceBtn').textContent = t ? 'Race (up to 4 players)' : 'Race this tray again'; $('phoneCard').hidden = !t || tiltOK; $('pairBox').hidden = !t; $('how').hidden = !t; $('tiltRow').hidden = !t || !tiltOK; }
+function hidePanel() { $('panel').hidden = true; $('phoneCard').hidden = true; }
 let flashT = 0;
 function flash(msg) { $('flash').textContent = msg; $('flash').classList.add('on'); flashT = 2.2; }
 function hud() {
@@ -332,9 +337,107 @@ function toggleView() { settings.view = settings.view === 'first' ? 'third' : 'f
 /* ---------- per-frame update ---------- */
 const qTilt = new THREE.Quaternion(), qInv = new THREE.Quaternion(), qYaw = new THREE.Quaternion(), axis = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 const v3 = new THREE.Vector3(), ballWorld = new THREE.Vector3(), fwd = new THREE.Vector3();
+// pearls, clam, flags, neighbors, bubbles: shared by solo and race
+function ambient(dt, playing) {
+  const t = performance.now() / 1000;
+  tray.pearls.forEach((pe, i) => { const m = pearlMeshes[i]; m.visible = !pe.got; m.position.y = 0.45 + Math.sin(t * 2.5 + i) * 0.06; });
+  if (clam) { clam.userData.hinge.rotation.x = -0.75 - Math.sin(t * 1.6) * 0.15; clam.userData.glow.scale.setScalar(1 + Math.sin(t * 4) * 0.12); }
+  for (const cp of tray.checkpoints) if (cp.flag) cp.flag.rotation.z = (tray.checkpointAt === cp || cp.hit) ? -1.2 : 0;
+  for (const { nb, phase } of neighbors) { const k = t * 1.4 + phase; v3.set(Math.sin(k) * 3, 0, Math.cos(k * 0.7) * 2); nb.update(dt, v3, 0, false); }
+  quirks.update(dt, t, playing);
+  for (let i = 0; i < BN; i++) { let y = bubblePos[i * 3 + 1] + dt * (0.6 + (i % 5) * 0.15); if (y > 14) y = -16; bubblePos[i * 3 + 1] = y; }
+  bubbleGeo.attributes.position.needsUpdate = true;
+  if (flashT > 0) { flashT -= dt; if (flashT <= 0) $('flash').classList.remove('on'); }
+}
+
+/* ---------- race mode ---------- */
+const phoneOrder = []; // phone ids in the order they joined: phone 1 is seat 1, and so on
+let joinedIJKL = false;
+function stickFor(i) {
+  let x = 0, y = 0; const k = c => keys.has(c) ? 1 : 0;
+  if (i === 0) {
+    x += k('ArrowRight') + k('KeyD') - k('ArrowLeft') - k('KeyA'); y += k('ArrowUp') + k('KeyW') - k('ArrowDown') - k('KeyS');
+    if (drag.on) { x += drag.sx; y += drag.sy; }
+    if (selfTilt.live) { const s2 = selfTilt.read(); x += s2.x; y += s2.y; }
+  }
+  if (i === 1) { x += k('KeyL') - k('KeyJ'); y += k('KeyI') - k('KeyK'); }
+  const pads = (navigator.getGamepads ? [...navigator.getGamepads()] : []).filter(g => g && g.axes && g.axes.length >= 2);
+  const gp = pads[i];
+  if (gp) { x += Math.abs(gp.axes[0]) > 0.15 ? gp.axes[0] : 0; y += Math.abs(gp.axes[1]) > 0.15 ? -gp.axes[1] : 0; }
+  const ph = phones.get(phoneOrder[i]);
+  if (ph && performance.now() - ph.last < 1500) { x += ph.x; y += ph.y; }
+  return { x: clamp(x, -1, 1), y: clamp(y, -1, 1) };
+}
+function humanSeats() {
+  const out = [0], t = performance.now();
+  const pads = (navigator.getGamepads ? [...navigator.getGamepads()] : []).filter(g => g && g.axes && g.axes.length >= 2);
+  for (let i = 1; i < 4; i++) {
+    const ph = phones.get(phoneOrder[i]);
+    if ((ph && t - ph.last < 3000) || pads[i] || (i === 1 && joinedIJKL)) out.push(i);
+  }
+  return out;
+}
+function startRace(i) {
+  state.race = true; state.li = i; tray = buildTray(LEVELS[i]); tray.checkpointAt = null; ball = newBall(tray);
+  buildMeshes(i);
+  ballG.visible = pod.visible = false;
+  race.start(tray, humanSeats());
+  state.mode = 'ready'; state.readyT = 3; state.countShown = 0;
+  hidePanel(); flash(`Race: ${LEVELS[i].name}`); hud();
+}
+function endRace() {
+  state.mode = 'raceDone';
+  const list = race.results().map((p, n) => `<li><b style="color:#${p.color.toString(16).padStart(6, '0')}">${p.place ? n + 1 + '. ' : '— '}${p.name}</b> ${p.human ? '(player ' + (p.i + 1) + ')' : '(neighbor)'}${p.place ? '' : ', still rolling'} · ${p.pearls} pearls</li>`).join('');
+  const win = race.results()[0];
+  sfx.goal(); quirks.event('clear'); buzz(250);
+  showPanel(win.human ? `${win.name} wins!` : `${win.name} the neighbor wins`, `<ol class="res">${list}</ol>`, 'Next race tray');
+}
+function raceFrame(dt) {
+  if (state.mode === 'ready') {
+    state.readyT -= dt;
+    const n = Math.ceil(state.readyT);
+    if (n !== state.countShown && n > 0 && n <= 3) { state.countShown = n; flash(String(n)); sfx.tick(); }
+    if (state.readyT <= 0) { state.mode = 'play'; flash('Go!'); sfx.check(); }
+  }
+  if (state.mode === 'play' && !joinedIJKL && ['KeyI', 'KeyJ', 'KeyK', 'KeyL'].some(c => keys.has(c))) {
+    joinedIJKL = true; const p = race.players[1]; if (!p.done) { p.human = true; flash('Player 2 joined on I J K L'); }
+  }
+  const evs = race.update(dt, state.mode === 'play', stickFor);
+  for (const e of evs) {
+    if (e.k === 'pearl') sfx.pearl();
+    else if (e.k === 'check') sfx.check();
+    else if (e.k === 'bump') sfx.bump(e.v);
+    else if (e.k === 'clonk') { sfx.post(); if (e.humans) buzz(40); }
+    else if (e.k === 'fall') { if (e.p.human) { sfx.fall(); quirks.event('fall'); } }
+    else if (e.k === 'home') { sfx.goal(); flash(`${e.p.name} is home! Place ${e.p.place}`); }
+  }
+  if (state.mode === 'play' && race.over) endRace();
+  // the tray stays flat; the camera looks over the whole thing
+  const c = race.centre;
+  pivot.quaternion.identity(); anchor.set(c.x, 0, c.z);
+  inner.position.set(-c.x, 0, -c.z); town.position.set(-c.x, 0, -c.z);
+  ambient(dt, state.mode === 'play');
+  const fov = 55; if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  v3.set(0, c.size * 0.62 + 4, c.size * 0.5 + 3); camPos.lerp(v3, Math.min(1, dt * 3));
+  camera.position.copy(camPos); camera.up.set(0, 1, 0); camLook.set(0, 0, 1); camera.lookAt(camLook);
+  $('fp').hidden = true;
+  $('src').textContent = 'Race';
+  $('hTime').textContent = Math.floor(race.time); $('hTime').classList.remove('low');
+  $('hTray').textContent = `Race: ${tray.name}`;
+  const me = race.players[0]; $('hPearls').textContent = `${me.pearls}`;
+  renderer.render(scene, camera);
+}
+function toTitle() {
+  state.race = false; race.stop(); ballG.visible = pod.visible = true;
+  state.mode = 'title'; tray = buildTray(LEVELS[state.li]); ball = newBall(tray); buildMeshes(state.li);
+  anchor.set(ball.p.x, ball.p.y, ball.p.z);
+  showPanel('Octopi in the Neighborhood', 'Squidge the octopus is rolling home in a glass ball. Tilt the tray to reach the open clam before time runs out, and grab pearls on the way.', 'Play');
+}
+
 function frame(dt) {
   dt = Math.min(dt, 0.05);
   if (!tray) { renderer.render(scene, camera); return; }
+  if (state.race) { raceFrame(Math.min(dt, 0.05)); return; }
   const st = readStick();
   const playing = state.mode === 'play';
   if (state.mode === 'ready') { state.readyT -= dt; if (state.readyT <= 0) state.mode = 'play'; }
@@ -397,17 +500,7 @@ function frame(dt) {
   const fp = settings.view === 'first';
   squidge.update(dt, v3, ball.hit, fp);
   glass.visible = seam.visible = !fp;
-  // pearls, clam, flags
-  const t = performance.now() / 1000;
-  tray.pearls.forEach((pe, i) => { const m = pearlMeshes[i]; m.visible = !pe.got; m.position.y = 0.45 + Math.sin(t * 2.5 + i) * 0.06; });
-  if (clam) { clam.userData.hinge.rotation.x = -0.75 - Math.sin(t * 1.6) * 0.15; clam.userData.glow.scale.setScalar(1 + Math.sin(t * 4) * 0.12); }
-  for (const cp of tray.checkpoints) if (cp.flag) cp.flag.rotation.z = tray.checkpointAt === cp ? -1.2 : 0;
-  // neighbors bob and wave their tentacles
-  for (const { nb, phase } of neighbors) { const k = t * 1.4 + phase; v3.set(Math.sin(k) * 3, 0, Math.cos(k * 0.7) * 2); nb.update(dt, v3, 0, false); }
-  quirks.update(dt, t, playing);
-  // bubbles rise
-  for (let i = 0; i < BN; i++) { let y = bubblePos[i * 3 + 1] + dt * (0.6 + (i % 5) * 0.15); if (y > 14) y = -16; bubblePos[i * 3 + 1] = y; }
-  bubbleGeo.attributes.position.needsUpdate = true;
+  ambient(dt, playing);
   // camera
   ballWorld.set(ball.p.x - anchor.x, ball.p.y - anchor.y, ball.p.z - anchor.z).applyQuaternion(qTilt);
   fwd.set(-Math.sin(camYaw), 0, -Math.cos(camYaw));
@@ -430,7 +523,6 @@ function frame(dt) {
   }
   camera.lookAt(camLook);
   $('fp').hidden = !fp; $('fp').classList.toggle('comfort', fp && settings.comfort && sp > 4);
-  if (flashT > 0) { flashT -= dt; if (flashT <= 0) $('flash').classList.remove('on'); }
   if (rollGain && ac) rollGain.gain.setTargetAtTime(ball.grounded && playing ? Math.min(0.12, sp * 0.012) : 0, ac.currentTime, 0.05);
   $('src').textContent = { keys: 'Keys', drag: 'Drag', gamepad: 'Gamepad', tilt: 'This device', phone: 'Phone' }[st.src];
   hud();
@@ -454,6 +546,10 @@ $('blubBtn').addEventListener('click', blub);
 $('setBtn').addEventListener('click', () => { $('settings').hidden = !$('settings').hidden; });
 $('setClose').addEventListener('click', () => { $('settings').hidden = true; });
 $('go').addEventListener('click', go);
+$('raceBtn').addEventListener('click', () => { audio(); startRace(state.mode === 'title' ? 0 : state.li); });
+$('menuBtn').addEventListener('click', toTitle);
+$('phoneBtn').addEventListener('click', () => { $('phoneCard').hidden = !$('phoneCard').hidden; });
+$('phoneClose').addEventListener('click', () => { $('phoneCard').hidden = true; });
 $('tiltBtn').addEventListener('click', async () => {
   audio();
   const ok = await selfTilt.start();
@@ -482,4 +578,4 @@ function boot(data) {
 }
 window.claude?.hot?.snapshot?.(() => ({ li: state.li }));
 if (window.claude?.hot?.ready) window.claude.hot.ready(boot); else boot(window.claude?.hot?.data ?? {});
-window.__octopi = { quirks, blub, frame, state, go, get yaw() { return camYaw; }, get ball() { return ball; }, get tray() { return tray; }, keys, settings, toggleView, phones, onPad };
+window.__octopi = { race, startRace, toTitle, phoneOrder, quirks, blub, frame, state, go, get yaw() { return camYaw; }, get ball() { return ball; }, get tray() { return tray; }, keys, settings, toggleView, phones, onPad };
