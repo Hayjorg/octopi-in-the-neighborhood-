@@ -1,5 +1,6 @@
 // Octopi in the Neighborhood: the big-screen game. Tilt the tray, roll Squidge home.
 import * as THREE from '../vendor/three.module.min.js';
+import { mat, PALETTE } from './look.js';
 import { LEVELS } from './levels.js';
 import { T, R, buildTray, newBall, step, tiltFromStick } from './physics.js';
 import { makeSquidge } from './squidge.js';
@@ -42,15 +43,15 @@ scene.add(pivot); pivot.add(inner); inner.add(trayG);
 const town = new THREE.Group(); scene.add(town);
 const neighbors = [];
 {
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(500, 500), new THREE.MeshStandardMaterial({ color: 0x2a8f8f, roughness: 1 }));
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(500, 500), mat({ color: 0x2a8f8f, roughness: 1 }));
   floor.rotation.x = -Math.PI / 2; floor.position.y = -16; town.add(floor);
   const shellColors = [0xffb4a2, 0xf6d186, 0xb5e48c, 0xcdb4db, 0x9bf6ff, 0xffc6ff];
   const dome = new THREE.SphereGeometry(1, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), door = new THREE.CircleGeometry(0.32, 16);
-  const doorMat = new THREE.MeshStandardMaterial({ color: 0x23324a });
+  const doorMat = mat({ color: 0x23324a });
   let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   for (let i = 0; i < 26; i++) {
     const a = rnd() * Math.PI * 2, d = 14 + rnd() * 34, s = 2.2 + rnd() * 2.8;
-    const h = new THREE.Mesh(dome, new THREE.MeshStandardMaterial({ color: shellColors[i % shellColors.length], roughness: 0.7 }));
+    const h = new THREE.Mesh(dome, mat({ color: shellColors[i % shellColors.length], roughness: 0.7 }));
     h.scale.set(s, s * (0.8 + rnd() * 0.5), s); h.position.set(Math.cos(a) * d + 6, -16, Math.sin(a) * d + 10); town.add(h);
     const dr = new THREE.Mesh(door, doorMat); dr.scale.setScalar(s * 0.9);
     dr.position.set(h.position.x - Math.cos(a) * s * 0.98, -16 + s * 0.3, h.position.z - Math.sin(a) * s * 0.98);
@@ -64,7 +65,7 @@ const neighbors = [];
     nb.group.lookAt(6, -16 + 1.9, 10); nb.group.rotateY(Math.PI);
     town.add(nb.group); neighbors.push({ nb, phase: i * 1.3 });
   }
-  const kelp = new THREE.CylinderGeometry(0.12, 0.2, 1, 6), kelpMat = new THREE.MeshStandardMaterial({ color: 0x3d9a5b });
+  const kelp = new THREE.CylinderGeometry(0.12, 0.2, 1, 6), kelpMat = mat({ color: 0x3d9a5b });
   for (let i = 0; i < 40; i++) {
     const k = new THREE.Mesh(kelp, kelpMat), hgt = 4 + rnd() * 8;
     k.scale.y = hgt; k.position.set((rnd() - 0.4) * 90, -16 + hgt / 2, (rnd() - 0.3) * 90); k.rotation.z = (rnd() - 0.5) * 0.3; town.add(k);
@@ -109,7 +110,7 @@ function buildMeshes(li) {
   const floors = [], walls = [];
   for (let r = 0; r < tray.H; r++) for (let c = 0; c < tray.W; c++) { if (tray.grid[r][c] === 1) floors.push([r, c]); if (tray.grid[r][c] === 2) walls.push([r, c]); }
   const m4 = new THREE.Matrix4(), col = new THREE.Color();
-  const fl = new THREE.InstancedMesh(new THREE.BoxGeometry(T, 0.6, T), new THREE.MeshStandardMaterial({ roughness: 0.85 }), Math.max(1, floors.length));
+  const fl = new THREE.InstancedMesh(new THREE.BoxGeometry(T, 0.6, T), mat({ roughness: 0.85 }), Math.max(1, floors.length));
   floors.forEach(([r, c], i) => { m4.makeTranslation(c * T, -0.3, r * T); fl.setMatrixAt(i, m4); fl.setColorAt(i, col.set((r + c) % 2 ? th.floor : th.edge)); });
   fl.count = floors.length; fl.receiveShadow = true; trayG.add(fl);
   if (th.tex && !window.__OCTOPI_RENDERER__) floorTexture(th.tex, tex => { // painted texture, when the file is there
@@ -120,39 +121,39 @@ function buildMeshes(li) {
     fl.instanceColor.needsUpdate = true;
   });
   if (walls.length) {
-    const wl = new THREE.InstancedMesh(new THREE.BoxGeometry(T, 1.8, T), new THREE.MeshStandardMaterial({ color: th.wall, roughness: 0.7 }), walls.length);
+    const wl = new THREE.InstancedMesh(new THREE.BoxGeometry(T, 1.8, T), mat({ color: th.wall, roughness: 0.7 }), walls.length);
     walls.forEach(([r, c], i) => { m4.makeTranslation(c * T, 0.3, r * T); wl.setMatrixAt(i, m4); });
     wl.receiveShadow = true; wl.castShadow = true; trayG.add(wl);
   }
   for (const q of tray.posts) {
-    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.5, 1, 18), new THREE.MeshStandardMaterial({ color: th.post, roughness: 0.5 }));
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.5, 1, 18), mat({ color: th.post, roughness: 0.5 }));
     p.position.set(q.x, 0.5, q.z); p.castShadow = true; trayG.add(p);
-    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.46, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 }));
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.46, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), mat({ color: 0xffffff, roughness: 0.4 }));
     cap.position.set(q.x, 1, q.z); trayG.add(cap);
   }
   pearlMeshes = tray.pearls.map(pe => {
-    const m = new THREE.Mesh(new THREE.SphereGeometry(0.18, 16, 12), new THREE.MeshStandardMaterial({ color: 0xfdf6ff, roughness: 0.15, metalness: 0.3, emissive: 0x332a44 }));
+    const m = new THREE.Mesh(new THREE.SphereGeometry(0.18, 16, 12), mat({ color: 0xfdf6ff, roughness: 0.15, metalness: 0.3, emissive: 0x332a44 }));
     m.position.set(pe.x, 0.45, pe.z); m.castShadow = true; trayG.add(m); return m;
   });
   for (const cp of tray.checkpoints) { // a little neighborhood mailbox marks the checkpoint
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.8, 0.06, 8, 32), new THREE.MeshStandardMaterial({ color: 0x2ec4b6, emissive: 0x0c4a45 }));
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.8, 0.06, 8, 32), mat({ color: 0x2ec4b6, emissive: 0x0c4a45 }));
     ring.rotation.x = -Math.PI / 2; ring.position.set(cp.x, 0.03, cp.z); trayG.add(ring);
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.7, 0.08), new THREE.MeshStandardMaterial({ color: 0x5b4636 }));
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.7, 0.08), mat({ color: 0x5b4636 }));
     post.position.set(cp.x + 0.85, 0.35, cp.z); trayG.add(post);
-    const box = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.2, 0.36), new THREE.MeshStandardMaterial({ color: 0x3a86ff }));
+    const box = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.2, 0.36), mat({ color: 0x3a86ff }));
     box.position.set(cp.x + 0.85, 0.78, cp.z); trayG.add(box);
-    const flag = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.16, 0.08), new THREE.MeshStandardMaterial({ color: 0xff595e }));
+    const flag = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.16, 0.08), mat({ color: 0xff595e }));
     flag.position.set(cp.x + 0.98, 0.84, cp.z + 0.1); trayG.add(flag); cp.flag = flag;
   }
   if (tray.goal) { // the open clam: Squidge's front door
     clam = new THREE.Group(); clam.position.set(tray.goal.x, 0, tray.goal.z); trayG.add(clam);
-    const shellMat = new THREE.MeshStandardMaterial({ color: 0xffc8dd, roughness: 0.5, side: THREE.DoubleSide });
+    const shellMat = mat({ color: 0xffc8dd, roughness: 0.5, side: THREE.DoubleSide });
     const half = new THREE.SphereGeometry(0.85, 24, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2);
     const lower = new THREE.Mesh(half, shellMat); lower.scale.y = 0.35; lower.position.y = 0.3; clam.add(lower);
     const hinge = new THREE.Group(); hinge.position.set(0, 0.3, -0.8); clam.add(hinge);
     const upper = new THREE.Mesh(new THREE.SphereGeometry(0.85, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), shellMat);
     upper.scale.y = 0.45; upper.position.z = 0.8; hinge.add(upper);
-    const glow = new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 12), new THREE.MeshStandardMaterial({ color: 0xfff3b0, emissive: 0xffd166, emissiveIntensity: 1.2 }));
+    const glow = new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 12), mat({ color: 0xfff3b0, emissive: 0xffd166, emissiveIntensity: 1.2 }));
     glow.position.y = 0.32; clam.add(glow);
     clam.userData = { hinge, glow };
   }

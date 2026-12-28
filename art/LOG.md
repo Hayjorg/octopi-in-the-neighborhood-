@@ -1,4 +1,4 @@
-# Octopi in the Neighborhood: art style sheet
+# Art log (older style notes kept below)
 
 Original art only. No characters, logos or looks from existing games, films or books.
 

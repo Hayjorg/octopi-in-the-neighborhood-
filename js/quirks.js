@@ -1,7 +1,8 @@
 // Quirky extras: hats, the ink "blub", and neighbors who chat and cheer. All made in code.
 import * as THREE from '../vendor/three.module.min.js';
+import { mat, PALETTE } from './look.js';
 
-const std = (color, extra = {}) => new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.6 }, extra));
+const std = (color, extra = {}) => mat(Object.assign({ color, roughness: 0.6 }, extra));
 
 export const HATS = [
   { name: 'No hat', make: () => null },
@@ -75,7 +76,7 @@ export function makeQuirks({ squidge, inner, neighbors, sfx, flash }) {
     n.home = n.nb.group.position.y; n.jump = 0; n.talkT = 0;
   });
   // ink cloud: dark puffs that swell and fade around the ball
-  const inkMat = new THREE.MeshStandardMaterial({ color: 0x2b1f4a, transparent: true, opacity: 0, roughness: 1, depthWrite: false });
+  const inkMat = mat({ color: 0x2b1f4a, transparent: true, opacity: 0, roughness: 1, depthWrite: false });
   const puffs = [];
   const ink = new THREE.Group(); inner.add(ink);
   for (let i = 0; i < 14; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), inkMat.clone()); m.visible = false; ink.add(m); puffs.push({ m, v: new THREE.Vector3() }); }

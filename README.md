@@ -14,6 +14,9 @@ A tilt-to-roll party game for a TV or laptop. Squidge the octopus rides inside a
 - `js/game.js` the big screen: scene, cameras, input, sound, pairing
 - `js/tilt.js` phone tilt to stick (absolute tilt, recenter, dead zone, sensitivity)
 - `js/net.js` relay room client
+- `js/look.js` the palette and toon material every model uses
+- `js/quirks.js` hats, ink blub, chatty neighbors
+- `art/` style guide, prompt templates and art log
 - `vendor/` Three.js r170 (MIT) and qrcode.js (MIT)
 
 ## Tests
