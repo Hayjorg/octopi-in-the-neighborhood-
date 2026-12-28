@@ -1,14 +1,14 @@
 // Octopi in the Neighborhood: the big-screen game. Tilt the tray, roll Squidge home.
 import * as THREE from '../vendor/three.module.min.js';
-import { mat, PALETTE } from './look.js?v=1798482274';
-import { LEVELS } from './levels.js?v=1798482274';
-import { T, R, buildTray, newBall, step, tiltFromStick } from './physics.js?v=1798482274';
-import { makeSquidge } from './squidge.js?v=1798482274';
-import { joinRoom, canPair, makeCode } from './net.js?v=1798482274';
-import { tiltReader } from './tilt.js?v=1798482274';
-import { makeJuice } from './juice.js?v=1798482274';
-import { makeQuirks } from './quirks.js?v=1798482274';
-import { makeRace, RACERS, sumoRows, shrinkRaft, GRAB_ROWS, GRAB_TIME } from './race.js?v=1798482274';
+import { mat, PALETTE } from './look.js?v=1798482318';
+import { LEVELS } from './levels.js?v=1798482318';
+import { T, R, buildTray, newBall, step, tiltFromStick } from './physics.js?v=1798482318';
+import { makeSquidge } from './squidge.js?v=1798482318';
+import { joinRoom, canPair, makeCode } from './net.js?v=1798482318';
+import { tiltReader } from './tilt.js?v=1798482318';
+import { makeJuice } from './juice.js?v=1798482318';
+import { makeQuirks } from './quirks.js?v=1798482318';
+import { makeRace, RACERS, sumoRows, shrinkRaft, GRAB_ROWS, GRAB_TIME } from './race.js?v=1798482318';
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -24,7 +24,18 @@ const saveSettings = () => store.set('settings', settings);
 const canvas = $('view');
 const makeRenderer = window.__OCTOPI_RENDERER__ || (c => new THREE.WebGLRenderer({ canvas: c, antialias: true }));
 const renderer = makeRenderer(canvas);
-renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+// quality: start lighter on phones, then step down if frames run slow (checked every 2 seconds)
+const quality = { ratio: Math.min((Math.min(screen.width || 1e4, screen.height || 1e4) < 600) ? 1.5 : 2, window.devicePixelRatio || 1), slow: 0, frames: 0, t: 0 };
+renderer.setPixelRatio(quality.ratio);
+function tuneQuality(dt) {
+  quality.frames++; quality.t += dt; if (dt > 1 / 45) quality.slow++;
+  if (quality.t < 2) return;
+  if (quality.slow / quality.frames > 0.3 && quality.ratio > 1) {
+    quality.ratio = Math.max(1, quality.ratio - 0.5); renderer.setPixelRatio(quality.ratio); resize();
+    if (quality.ratio === 1 && sun.shadow.mapSize.x > 512) { sun.shadow.mapSize.set(512, 512); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
+  }
+  quality.slow = quality.frames = 0; quality.t = 0;
+}
 renderer.shadowMap.enabled = true;
 const SEA = 0x0c6b86;
 const scene = new THREE.Scene();
@@ -278,7 +289,7 @@ function onPad(m) {
   if (fresh && !phoneOrder.includes(m.id)) phoneOrder.push(m.id);
   if (fresh) { flash(`Phone ${phoneOrder.indexOf(m.id) + 1} joined.`); sfx.check(); renderPairState(); }
 }
-function buzz(ms) { if (room) room.send({ k: 'buzz', ms }); }
+function buzz(ms, seat) { if (!room) return; const id = seat == null ? undefined : phoneOrder[seat]; if (seat != null && !id) return; room.send({ k: 'buzz', ms, id }); }
 function renderPairState() {
   if (!canPair()) return;
   const t = performance.now(), n = [...phones.values()].filter(p => t - p.last < 3000).length;
@@ -450,13 +461,13 @@ function raceFrame(dt) {
   }
   const evs = race.update(dt, state.mode === 'play', stickFor);
   for (const e of evs) {
-    if (e.k === 'pearl') { sfx.pearl(); juice.sparkle(e.p.ball.p.x, 0.45, e.p.ball.p.z); }
+    if (e.k === 'pearl') { sfx.pearl(); if (e.p.human) buzz(25, e.p.i); juice.sparkle(e.p.ball.p.x, 0.45, e.p.ball.p.z); }
     else if (e.k === 'check') sfx.check();
     else if (e.k === 'bump') sfx.bump(e.v);
-    else if (e.k === 'clonk') { sfx.post(); if (e.humans) buzz(40); juice.shake(Math.min(0.3, e.v * 0.04)); }
-    else if (e.k === 'fall') { juice.splash(e.p.ball.p.x, -1, e.p.ball.p.z); if (e.p.human) { sfx.fall(); quirks.event('fall'); } }
-    else if (e.k === 'home') { juice.confetti(e.p.ball.p.x, 0.5, e.p.ball.p.z); sfx.goal(); flash(`${e.p.name} is home! Place ${e.p.place}`); }
-    else if (e.k === 'out') { juice.splash(e.p.ball.p.x, -1.5, e.p.ball.p.z); juice.shake(0.18); sfx.fall(); flash(`${e.p.name} fell off the raft!`); quirks.event('fall'); if (e.p.human) buzz(250); }
+    else if (e.k === 'clonk') { sfx.post(); if (e.humans) buzz(40); /* everyone feels a clonk */ juice.shake(Math.min(0.3, e.v * 0.04)); }
+    else if (e.k === 'fall') { juice.splash(e.p.ball.p.x, -1, e.p.ball.p.z); if (e.p.human) { buzz(200, e.p.i); sfx.fall(); quirks.event('fall'); } }
+    else if (e.k === 'home') { juice.confetti(e.p.ball.p.x, 0.5, e.p.ball.p.z); sfx.goal(); if (e.p.human) buzz(300, e.p.i); flash(`${e.p.name} is home! Place ${e.p.place}`); }
+    else if (e.k === 'out') { juice.splash(e.p.ball.p.x, -1.5, e.p.ball.p.z); juice.shake(0.18); sfx.fall(); flash(`${e.p.name} fell off the raft!`); quirks.event('fall'); if (e.p.human) buzz(250, e.p.i); }
   }
   if (state.sumo && state.mode === 'play' && tray.sumoR > 1) { // the raft shrinks ring by ring
     state.shrinkT -= dt;
@@ -499,6 +510,7 @@ function toTitle() {
 }
 
 function frame(dt) {
+  tuneQuality(Math.min(dt, 0.2));
   dt = Math.min(dt, 0.05);
   if (!tray) { renderer.render(scene, camera); return; }
   if (state.race) { raceFrame(Math.min(dt, 0.05)); return; }
@@ -648,4 +660,4 @@ function boot(data) {
 }
 window.claude?.hot?.snapshot?.(() => ({ li: state.li }));
 if (window.claude?.hot?.ready) window.claude.hot.ready(boot); else boot(window.claude?.hot?.data ?? {});
-window.__octopi = { race, startRace, startSumo, startGrab, toTitle, phoneOrder, quirks, blub, frame, state, go, get yaw() { return camYaw; }, get ball() { return ball; }, get tray() { return tray; }, keys, settings, toggleView, phones, onPad };
+window.__octopi = { quality, race, startRace, startSumo, startGrab, toTitle, phoneOrder, quirks, blub, frame, state, go, get yaw() { return camYaw; }, get ball() { return ball; }, get tray() { return tray; }, keys, settings, toggleView, phones, onPad };
