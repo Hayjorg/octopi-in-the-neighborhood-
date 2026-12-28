@@ -62,6 +62,13 @@ ok(G.race.players[0].human && !G.race.players[2].human, 'seat 1 is the phone pla
 G.go(); for (let i = 0; i < 30; i++) G.frame(1 / 60);
 ok(G.state.race && G.tray.name === 'Mailbox pier', 'next race tray starts');
 G.toTitle(); G.frame(1 / 60); ok(G.state.mode === 'title' && !G.state.race, 'menu returns to the title');
+// sumo raft: the player holds still; bots shove, the raft shrinks, someone wins
+G.startSumo(); const tiles0 = G.tray.grid.flat().filter(Boolean).length; let sf = 0;
+while (G.state.mode !== 'raceDone' && sf++ < 60 * 200) { G.onPad({ k: 'pad', id: G.phoneOrder[0], x: 0, y: 0, vw: 0, go: 0, ht: 1, bb: 1 }); G.frame(1 / 60); }
+const sres = G.race.results(), tiles1 = G.tray.grid.flat().filter(Boolean).length;
+ok(G.state.mode === 'raceDone' && sres[0].place === 1 && new Set(sres.map(p => p.place)).size === 4, `sumo ended in ${G.race.time.toFixed(1)} s, winner ${sres[0].name}, places ${sres.map(p => p.place).join(',')}`);
+ok(tiles1 < tiles0, `raft shrank from ${tiles0} to ${tiles1} tiles`);
+G.go(); for (let i = 0; i < 10; i++) G.frame(1 / 60); ok(G.state.sumo && G.state.race, 'Sumo again restarts the raft');
 ok(rendered > 100, `rendered ${rendered} frames`);
 ok(errors.length === 0, 'no page errors ' + errors.join('; '));
 process.exit(fails ? 1 : 0);
