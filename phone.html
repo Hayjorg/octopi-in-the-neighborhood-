@@ -57,12 +57,12 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--coral)}
       <label for="fx">Flip left and right <input id="fx" type="checkbox"></label>
       <label for="fy">Flip forward and back <input id="fy" type="checkbox"></label>
     </div>
-    <p class="small">The phone senses how it's tilted. Hold it flat, screen up, in landscape, and tap Recenter whenever the ball drifts on a flat tray.</p>
+    <p class="small">The phone senses how it's tilted. Hold it flat, screen up, upright or sideways, and tap Recenter whenever the ball drifts on a flat tray.</p>
   </section>
 </main>
 <script type="module">
-import { joinRoom, canPair } from './js/net.js?v=1798481858';
-import { tiltReader } from './js/tilt.js?v=1798481858';
+import { joinRoom, canPair } from './js/net.js?v=1798482043';
+import { tiltReader } from './js/tilt.js?v=1798482043';
 {
   const $ = id => document.getElementById(id);
   const store = { get(k, d) { try { const v = localStorage.getItem('octopi.pad.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('octopi.pad.' + k, JSON.stringify(v)); } catch (e) {} } };

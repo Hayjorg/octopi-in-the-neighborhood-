@@ -1,13 +1,13 @@
 // Octopi in the Neighborhood: the big-screen game. Tilt the tray, roll Squidge home.
 import * as THREE from '../vendor/three.module.min.js';
-import { mat, PALETTE } from './look.js?v=1798481858';
-import { LEVELS } from './levels.js?v=1798481858';
-import { T, R, buildTray, newBall, step, tiltFromStick } from './physics.js?v=1798481858';
-import { makeSquidge } from './squidge.js?v=1798481858';
-import { joinRoom, canPair, makeCode } from './net.js?v=1798481858';
-import { tiltReader } from './tilt.js?v=1798481858';
-import { makeQuirks } from './quirks.js?v=1798481858';
-import { makeRace, RACERS, sumoRows, shrinkRaft } from './race.js?v=1798481858';
+import { mat, PALETTE } from './look.js?v=1798482043';
+import { LEVELS } from './levels.js?v=1798482043';
+import { T, R, buildTray, newBall, step, tiltFromStick } from './physics.js?v=1798482043';
+import { makeSquidge } from './squidge.js?v=1798482043';
+import { joinRoom, canPair, makeCode } from './net.js?v=1798482043';
+import { tiltReader } from './tilt.js?v=1798482043';
+import { makeQuirks } from './quirks.js?v=1798482043';
+import { makeRace, RACERS, sumoRows, shrinkRaft } from './race.js?v=1798482043';
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -442,7 +442,7 @@ function raceFrame(dt) {
   pivot.quaternion.identity(); anchor.set(c.x, 0, c.z);
   inner.position.set(-c.x, 0, -c.z); town.position.set(-c.x, 0, -c.z);
   ambient(dt, state.mode === 'play');
-  const fov = 55; if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  const fov = baseFov(); if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
   v3.set(0, c.size * 0.62 + 4, c.size * 0.5 + 3); camPos.lerp(v3, Math.min(1, dt * 3));
   camera.position.copy(camPos); camera.up.set(0, 1, 0); camLook.set(0, 0, 1); camera.lookAt(camLook);
   $('fp').hidden = true;
@@ -529,7 +529,7 @@ function frame(dt) {
   // camera
   ballWorld.set(ball.p.x - anchor.x, ball.p.y - anchor.y, ball.p.z - anchor.z).applyQuaternion(qTilt);
   fwd.set(-Math.sin(camYaw), 0, -Math.cos(camYaw));
-  const fov = fp ? settings.fov : 55;
+  const fov = fp ? settings.fov + (camera.aspect < 1 ? 12 : 0) : baseFov();
   if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
   if (fp) {
     camPos.copy(ballWorld).y += 0.06;
@@ -586,6 +586,8 @@ $('tiltBtn').addEventListener('click', async () => {
 $('recBtn').addEventListener('click', () => selfTilt.recenter());
 
 
+// upright phones see a narrow slice, so widen the view when the screen is taller than wide
+const baseFov = () => camera.aspect < 1 ? 76 : 55;
 function resize() {
   const w = innerWidth || 960, h = innerHeight || 540;
   renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();

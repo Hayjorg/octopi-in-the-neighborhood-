@@ -30,6 +30,10 @@ export function tiltReader() {
       if (D && typeof D.requestPermission === 'function') { if (await D.requestPermission() !== 'granted') return false; }
     } catch (e) { return false; }
     window.addEventListener('deviceorientation', onOri);
+    // turning the phone between upright and sideways swaps the axes, so take the new pose as flat
+    const reflat = () => { needCenter = true; };
+    try { screen.orientation && screen.orientation.addEventListener('change', reflat); } catch (e) {}
+    window.addEventListener('orientationchange', reflat);
     await new Promise(r => setTimeout(r, 900));
     return got;
   };
