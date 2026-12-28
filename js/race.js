@@ -1,9 +1,9 @@
 // Race mode: up to 4 octopi on one tray, each with its own tilt. Empty seats go to neighbor bots.
 // Uses the same physics as solo (one step per ball), so it never changes how the ball handles.
 import * as THREE from '../vendor/three.module.min.js';
-import { T, R, newBall, step, tiltFromStick, tilePath, autopilot } from './physics.js?v=1798482318';
-import { makeSquidge } from './squidge.js?v=1798482318';
-import { PALETTE } from './look.js?v=1798482318';
+import { T, R, newBall, step, tiltFromStick, tilePath, autopilot } from './physics.js?v=1798482436';
+import { makeSquidge } from './squidge.js?v=1798482436';
+import { PALETTE } from './look.js?v=1798482436';
 
 export const RACERS = [
   { name: 'Squidge', color: PALETTE.coral },
@@ -119,8 +119,9 @@ export function makeRace({ inner }) {
       if (mode === 'grab') { p.ball.p.x = s.x + (i - 1.5) * 1.2; p.ball.p.z = s.z; }
       else if (mode === 'sumo') { const a = i * Math.PI / 2 + Math.PI / 4, r = (tray.sumoR - 1.2) * T; p.ball.p.x = s.x + Math.cos(a) * r; p.ball.p.z = s.z + Math.sin(a) * r; }
       else { p.ball.p.x = s.x + (i % 2 ? 0.6 : -0.6); p.ball.p.z = s.z + (i < 2 ? -0.5 : 0.6); } // a little starting grid
-      p.out = false; p.tag.userData.set(p.human ? `P${i + 1}` : p.name); p.tag.visible = true;
+      p.out = false;
       p.done = false; p.place = 0; p.pearls = 0; p.human = humans.includes(i);
+      p.tag.userData.set(p.human ? `P${i + 1}` : p.name); p.tag.visible = true;
       p.bot = {}; p.botSpeed = 0.7 + Math.random() * 0.35; p.ballG.visible = p.pod.visible = true;
     });
   }
