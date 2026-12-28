@@ -26,6 +26,8 @@ ok(!$('playCard').hidden && !$('coach').hidden && /Recenter/.test($('cText').tex
 $('rec').click(); ok(/Roll forward/.test($('cTitle').textContent), 'Recenter moves the tips to rolling forward');
 $('cSkip').click(); ok($('coach').hidden && w.localStorage.getItem('octopi.pad.coached') === 'true', 'Skip hides the tips and remembers');
 $('tips').click(); ok(!$('coach').hidden, 'Show tips brings them back'); $('cSkip').click();
+$('hold').value = 'upright'; $('hold').dispatchEvent(new w.Event('change'));
+ok(JSON.parse(w.localStorage.getItem('octopi.pad.tilt')).hold === 'upright', 'Upright hold is saved');
 $('pause').click(); await new Promise(r => setTimeout(r, 60)); tick(3);
 const last = sent.filter(m => m.k === 'pad').pop();
 ok(last && last.ps === 1, 'Pause is sent to the big screen');

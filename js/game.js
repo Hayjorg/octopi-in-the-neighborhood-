@@ -1,15 +1,15 @@
 // Octopi in the Neighborhood: the big-screen game. Tilt the tray, roll Squidge home.
 import * as THREE from '../vendor/three.module.min.js';
-import { mat, PALETTE } from './look.js?v=1798496579';
-import { LEVELS } from './levels.js?v=1798496579';
-import { T, R, buildTray, newBall, step, tiltFromStick } from './physics.js?v=1798496579';
-import { makeSquidge } from './squidge.js?v=1798496579';
-import { joinRoom, canPair, makeCode } from './net.js?v=1798496579';
-import { tiltReader } from './tilt.js?v=1798496579';
-import { makeJuice } from './juice.js?v=1798496579';
-import { makeQuirks } from './quirks.js?v=1798496579';
-import { makeSound } from './sound.js?v=1798496579';
-import { makeRace, RACERS, sumoRows, shrinkRaft, GRAB_ROWS, GRAB_TIME } from './race.js?v=1798496579';
+import { mat, PALETTE } from './look.js?v=1798496688';
+import { LEVELS } from './levels.js?v=1798496688';
+import { T, R, buildTray, newBall, step, tiltFromStick } from './physics.js?v=1798496688';
+import { makeSquidge } from './squidge.js?v=1798496688';
+import { joinRoom, canPair, makeCode } from './net.js?v=1798496688';
+import { tiltReader, lockScreen } from './tilt.js?v=1798496688';
+import { makeJuice } from './juice.js?v=1798496688';
+import { makeQuirks } from './quirks.js?v=1798496688';
+import { makeSound } from './sound.js?v=1798496688';
+import { makeRace, RACERS, sumoRows, shrinkRaft, GRAB_ROWS, GRAB_TIME } from './race.js?v=1798496688';
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -202,6 +202,7 @@ canvas.addEventListener('pointermove', e => { if (!drag.on || e.pointerId !== dr
 const dragEnd = e => { if (e.pointerId !== drag.id) return; drag.on = false; drag.sx = drag.sy = 0; };
 canvas.addEventListener('pointerup', dragEnd); canvas.addEventListener('pointercancel', dragEnd);
 const selfTilt = tiltReader();
+selfTilt.onTurn = () => flash('Screen turned: steering is the same. Recenter to change it.');
 // any touch screen with a motion sensor API gets the tilt button (Android Chrome can report a fine pointer,
 // for example with "Desktop site" on, so check touch support too)
 const mq = q => !!(window.matchMedia && matchMedia(q).matches);
@@ -657,7 +658,7 @@ $('pSetBtn').addEventListener('click', () => { $('settings').hidden = false; });
 $('phoneBtn').addEventListener('click', () => { $('phoneCard').hidden = !$('phoneCard').hidden; });
 $('phoneClose').addEventListener('click', () => { $('phoneCard').hidden = true; });
 $('tiltBtn').addEventListener('click', async () => {
-  audio();
+  audio(); lockScreen();
   const ok = await selfTilt.start();
   $('tiltMsg').textContent = ok ? 'Tilt is on. Hold the phone flat, screen up.' : 'This browser didn\'t send tilt data, so drag on the screen instead.';
   $('recBtn').hidden = !ok;
