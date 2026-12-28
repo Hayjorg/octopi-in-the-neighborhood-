@@ -1,13 +1,13 @@
 // Octopi in the Neighborhood: the big-screen game. Tilt the tray, roll Squidge home.
 import * as THREE from '../vendor/three.module.min.js';
-import { mat, PALETTE } from './look.js?v=1798481618';
-import { LEVELS } from './levels.js?v=1798481618';
-import { T, R, buildTray, newBall, step, tiltFromStick } from './physics.js?v=1798481618';
-import { makeSquidge } from './squidge.js?v=1798481618';
-import { joinRoom, canPair, makeCode } from './net.js?v=1798481618';
-import { tiltReader } from './tilt.js?v=1798481618';
-import { makeQuirks } from './quirks.js?v=1798481618';
-import { makeRace, RACERS, sumoRows, shrinkRaft } from './race.js?v=1798481618';
+import { mat, PALETTE } from './look.js?v=1798481858';
+import { LEVELS } from './levels.js?v=1798481858';
+import { T, R, buildTray, newBall, step, tiltFromStick } from './physics.js?v=1798481858';
+import { makeSquidge } from './squidge.js?v=1798481858';
+import { joinRoom, canPair, makeCode } from './net.js?v=1798481858';
+import { tiltReader } from './tilt.js?v=1798481858';
+import { makeQuirks } from './quirks.js?v=1798481858';
+import { makeRace, RACERS, sumoRows, shrinkRaft } from './race.js?v=1798481858';
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -216,7 +216,11 @@ canvas.addEventListener('pointermove', e => { if (!drag.on || e.pointerId !== dr
 const dragEnd = e => { if (e.pointerId !== drag.id) return; drag.on = false; drag.sx = drag.sy = 0; };
 canvas.addEventListener('pointerup', dragEnd); canvas.addEventListener('pointercancel', dragEnd);
 const selfTilt = tiltReader();
-const tiltOK = !!window.DeviceOrientationEvent && !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
+// any touch screen with a motion sensor API gets the tilt button (Android Chrome can report a fine pointer,
+// for example with "Desktop site" on, so check touch support too)
+const mq = q => !!(window.matchMedia && matchMedia(q).matches);
+const smallScreen = Math.min(screen.width || 1e4, screen.height || 1e4) < 600; // a phone, not a TV or laptop
+const tiltOK = !!window.DeviceOrientationEvent && (mq('(pointer: coarse)') || mq('(any-pointer: coarse)') || (navigator.maxTouchPoints || 0) > 0 || 'ontouchstart' in window);
 const phones = new Map(); // id -> { x, y, last, vw, go }
 let padPrev = { b0: false, b3: false };
 function readStick() {
@@ -323,7 +327,7 @@ function clearLevel() {
   const last = state.li + 1 >= LEVELS.length;
   showPanel(`${tray.name} cleared`, `${Math.ceil(state.timeLeft)} seconds left and ${state.pearls} of ${tray.pearls.length} pearls: <b>${pts}</b> points. Total ${state.total}.`, last ? 'See total' : 'Next tray');
 }
-function showPanel(title, text, btn) { $('pTitle').textContent = title; $('pText').innerHTML = text; $('go').textContent = btn; $('panel').hidden = false; const t = state.mode === 'title'; $('menuBtn').hidden = t; $('raceBtn').hidden = !(t || state.mode === 'raceDone'); $('raceBtn').textContent = t ? 'Race (up to 4 players)' : state.sumo ? 'Race instead' : 'Race this tray again'; $('sumoBtn').hidden = !t; $('phoneCard').hidden = !t || tiltOK; $('pairBox').hidden = !t; $('how').hidden = !t; $('tiltRow').hidden = !t || !tiltOK; }
+function showPanel(title, text, btn) { $('pTitle').textContent = title; $('pText').innerHTML = text; $('go').textContent = btn; $('panel').hidden = false; const t = state.mode === 'title'; $('menuBtn').hidden = t; $('raceBtn').hidden = !(t || state.mode === 'raceDone'); $('raceBtn').textContent = t ? 'Race (up to 4 players)' : state.sumo ? 'Race instead' : 'Race this tray again'; $('sumoBtn').hidden = !t; $('phoneCard').hidden = !t || smallScreen; $('pairBox').hidden = !t; $('how').hidden = !t; $('tiltRow').hidden = !t || !tiltOK; }
 function hidePanel() { $('panel').hidden = true; $('phoneCard').hidden = true; }
 let flashT = 0;
 function flash(msg) { $('flash').textContent = msg; $('flash').classList.add('on'); flashT = 2.2; }
@@ -575,8 +579,9 @@ $('phoneClose').addEventListener('click', () => { $('phoneCard').hidden = true; 
 $('tiltBtn').addEventListener('click', async () => {
   audio();
   const ok = await selfTilt.start();
-  $('tiltMsg').textContent = ok ? 'Tilt is on. Hold the device flat; tap Recenter to set flat.' : 'This page can\'t read motion here. Drag on the screen instead.';
+  $('tiltMsg').textContent = ok ? 'Tilt is on. Hold the phone flat, screen up.' : 'This browser didn\'t send tilt data, so drag on the screen instead.';
   $('recBtn').hidden = !ok;
+  if (ok && state.mode === 'title') go(); // straight into the game
 });
 $('recBtn').addEventListener('click', () => selfTilt.recenter());
 
