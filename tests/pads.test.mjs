@@ -19,8 +19,8 @@ for (const [speed, push] of [[2, 0.3], [3.5, 0.6], [6, 1]]) for (const [from, ga
 }
 // booster on Kelp speedway shoots you forward at full speed
 const kelp = buildTray(LEVELS.find(l => l.name === 'Kelp speedway')), kp = findPads(kelp), kb = newBall(kelp);
-kb.v.z = -1; let hit = null;
+kb.v.z = -3; let hit = null;
 for (let i = 0; i < 600 && !hit; i++) { step(kelp, kb, { x: 0, z: 0 }, 1 / 120); hit = applyPads(kp, kb, 1 / 120); }
 ok(hit && hit.kind === 'boost' && -kb.v.z >= BOOST_SPEED - 0.01, `booster sets forward speed to ${(-kb.v.z).toFixed(1)}`);
-const p2 = findPads(kelp); ok(p2.filter(p => p.kind === 'boost').length === 5, 'Kelp speedway has 5 boosters');
+const p2 = findPads(kelp); ok(p2.filter(p => p.kind === 'boost').length === 12, 'Kelp speedway winds through 12 boosters');
 process.exit(fails ? 1 : 0);
