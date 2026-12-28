@@ -1,9 +1,9 @@
 // Race mode: up to 4 octopi on one tray, each with its own tilt. Empty seats go to neighbor bots.
 // Uses the same physics as solo (one step per ball), so it never changes how the ball handles.
 import * as THREE from '../vendor/three.module.min.js';
-import { T, R, newBall, step, tiltFromStick, tilePath, autopilot } from './physics.js?v=1798496579';
-import { makeSquidge } from './squidge.js?v=1798496579';
-import { PALETTE } from './look.js?v=1798496579';
+import { T, R, newBall, step, tiltFromStick, tilePath, autopilot } from './physics.js?v=1798496688';
+import { makeSquidge } from './squidge.js?v=1798496688';
+import { PALETTE } from './look.js?v=1798496688';
 
 export const RACERS = [
   { name: 'Squidge', color: PALETTE.coral },

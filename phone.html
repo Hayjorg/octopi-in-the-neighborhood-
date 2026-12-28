@@ -31,6 +31,8 @@ input[type=range]{width:55%}
 input[type=checkbox]{width:24px;height:24px;accent-color:var(--coral)}
 .small{font-size:13px;opacity:.8}
 [hidden]{display:none!important}
+.turned{border:2px solid var(--sand)}
+select{font:inherit;font-size:15px;border-radius:12px;border:0;padding:6px;background:#fff;color:#063b4c;max-width:55%}
 .coach{border:2px solid var(--coral);display:grid;gap:6px}.coach b{font-size:20px;color:var(--sand)}.coach p{margin:0}
 .meter{height:10px;border-radius:8px;background:rgba(255,255,255,.12);overflow:hidden}.meter i{display:block;height:100%;width:0;background:var(--coral);transition:width .15s}
 .steps{display:flex;gap:6px}.steps span{flex:1;height:6px;border-radius:4px;background:rgba(255,255,255,.15)}.steps span.on{background:var(--sand)}
@@ -52,6 +54,7 @@ button.link{background:none;min-height:0;padding:4px 0;font-size:14px;font-weigh
       <b id="cTitle"></b><p id="cText"></p><div class="meter"><i id="cBar"></i></div>
       <div class="row"><button class="quiet" id="cNext" hidden>Got it</button><button class="link" id="cSkip">Skip tips</button></div>
     </div>
+    <div class="card turned" id="turned" hidden role="status"><b>The screen turned.</b> Steering hasn't changed. Tap Recenter if you want to steer the new way.</div>
     <div id="pad" aria-label="Tilt view; drag here to steer with your thumb"><div class="ring"></div><div id="dot"></div></div>
     <div class="grid" style="margin-top:10px">
       <button id="rec">Recenter</button>
@@ -65,25 +68,29 @@ button.link{background:none;min-height:0;padding:4px 0;font-size:14px;font-weigh
     </div>
     <div class="card" style="margin-top:10px;display:grid;gap:8px">
       <label for="sens">Tilt needed for full roll <input id="sens" type="range" min="10" max="40" step="1"><span id="sensOut"></span></label>
+      <label for="hold">How you hold it <select id="hold"><option value="auto">Any way (set by Recenter)</option><option value="upright">Upright</option><option value="sideways">Sideways</option><option value="sideways2">Sideways, other way</option></select></label>
       <label for="fx">Flip left and right <input id="fx" type="checkbox"></label>
       <label for="fy">Flip forward and back <input id="fy" type="checkbox"></label>
     </div>
-    <p class="small">The phone senses how it's tilted. Hold it flat, screen up, upright or sideways, and tap Recenter whenever the ball drifts on a flat tray.</p>
+    <p class="small">The phone senses how it's tilted. Hold it flat, screen up, upright or sideways, and tap Recenter whenever the ball drifts on a flat tray. Recenter also sets which way is forward, so turning the screen never flips your steering.</p>
   </section>
 </main>
 <script type="module">
-import { joinRoom, canPair } from './js/net.js?v=1798496579';
-import { tiltReader } from './js/tilt.js?v=1798496579';
+import { joinRoom, canPair } from './js/net.js?v=1798496688';
+import { tiltReader, lockScreen } from './js/tilt.js?v=1798496688';
 {
   const $ = id => document.getElementById(id);
   const store = { get(k, d) { try { const v = localStorage.getItem('octopi.pad.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('octopi.pad.' + k, JSON.stringify(v)); } catch (e) {} } };
   const id = store.get('id', null) || Math.random().toString(36).slice(2, 12); store.set('id', id);
   const tilt = tiltReader();
   Object.assign(tilt, store.get('tilt', {}));
+  $('hold').value = tilt.hold || 'auto';
+  tilt.onTurn = () => { $('turned').hidden = false; vib([30, 60, 30]); };
   $('sens').value = tilt.sens; $('sensOut').textContent = tilt.sens + '°'; $('fx').checked = !!tilt.flipX; $('fy').checked = !!tilt.flipY;
-  const saveTilt = () => store.set('tilt', { sens: tilt.sens, flipX: tilt.flipX, flipY: tilt.flipY });
+  const saveTilt = () => store.set('tilt', { sens: tilt.sens, flipX: tilt.flipX, flipY: tilt.flipY, hold: tilt.hold });
   $('sens').oninput = e => { tilt.sens = +e.target.value; $('sensOut').textContent = tilt.sens + '°'; saveTilt(); };
   $('fx').onchange = e => { tilt.flipX = e.target.checked; saveTilt(); };
+  $('hold').onchange = e => { tilt.setHold(e.target.value); saveTilt(); $('turned').hidden = true; lockScreen(tilt.hold); vib(15); };
   $('fy').onchange = e => { tilt.flipY = e.target.checked; saveTilt(); };
   const fromHash = (location.hash.slice(1) || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
   $('code').value = fromHash || store.get('code', '');
@@ -95,6 +102,7 @@ import { tiltReader } from './js/tilt.js?v=1798496579';
     if (code.length !== 4) { $('joinMsg').textContent = 'The code is 4 letters.'; return; }
     if (!canPair()) { $('joinMsg').textContent = 'Open this page from the game\'s GitHub link to pair.'; return; }
     store.set('code', code);
+    lockScreen(tilt.hold); // full screen and stop the screen turning by itself, where the phone allows it
     const ok = await tilt.start();
     useStick = !ok;
     $('joinMsg').textContent = '';
@@ -115,7 +123,7 @@ import { tiltReader } from './js/tilt.js?v=1798496579';
     if (m.k === 'pong' && m.id === id && Number.isFinite(m.t)) rtt = performance.now() - m.t;
     if (m.k === 'buzz' && Number.isFinite(m.ms) && (!m.id || m.id === id)) vib(Math.min(400, m.ms)); // buzzes meant for this phone or for everyone
   }
-  $('rec').onclick = () => { tilt.recenter(); vib(15); if (coachStep === 0) showCoach(1); };
+  $('rec').onclick = () => { tilt.recenter(); $('turned').hidden = true; vib(15); if (coachStep === 0) showCoach(1); };
   $('view').onclick = () => { vw++; vib(15); };
   $('go').onclick = () => { go++; vib(15); };
   $('hat').onclick = () => { ht++; vib(15); };
