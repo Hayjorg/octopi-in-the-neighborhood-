@@ -11,10 +11,11 @@ export function makeSquidge(color = 0xff7a6b) {
   const spots = new THREE.MeshStandardMaterial({ color: new THREE.Color(color).multiplyScalar(0.72), roughness: 0.6 });
   const white = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 });
   const dark = new THREE.MeshStandardMaterial({ color: 0x1b1530, roughness: 0.4 });
+  const cheek = new THREE.MeshStandardMaterial({ color: 0xff9fb0, roughness: 0.7, transparent: true, opacity: 0.85 });
 
   const body = new THREE.Group(); group.add(body);
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 20, 16), skin);
-  head.scale.set(1, 1.12, 0.96); head.position.y = 0.06; body.add(head);
+  head.scale.set(1, 1.2, 0.98); head.position.y = 0.06; body.add(head);
   for (const [x, y, z, s] of [[0.09, 0.17, -0.1, 0.035], [-0.11, 0.12, -0.12, 0.028], [0.02, 0.24, -0.06, 0.03], [-0.04, 0.2, 0.12, 0.03]]) {
     const d = new THREE.Mesh(new THREE.SphereGeometry(s, 8, 6), spots); d.position.set(x, y, z); body.add(d);
   }
@@ -23,6 +24,8 @@ export function makeSquidge(color = 0xff7a6b) {
     const e = new THREE.Group(); e.position.set(sx * 0.075, 0.07, -0.16); body.add(e);
     const w = new THREE.Mesh(new THREE.SphereGeometry(0.052, 14, 10), white); e.add(w);
     const p = new THREE.Mesh(new THREE.SphereGeometry(0.027, 10, 8), dark); p.position.z = -0.035; e.add(p);
+    const glint = new THREE.Mesh(new THREE.SphereGeometry(0.009, 6, 4), white); glint.position.set(0.008, 0.01, -0.024); p.add(glint);
+    const blush = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 6), cheek); blush.scale.set(1, 0.55, 0.4); blush.position.set(sx * 0.12, 0.0, -0.15); body.add(blush);
     eyes.push({ e, p });
   }
   const mouth = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.008, 6, 12, Math.PI), dark);
@@ -73,7 +76,8 @@ export function makeSquidge(color = 0xff7a6b) {
         const k = (s + 1) / SEGS, seg = arm.segs[s];
         const spread = 0.1 + k * (0.12 + splat * 0.18 + Math.min(0.1, speed * 0.008));
         const wave = Math.sin(t * 4 + arm.phase + s * 0.8) * 0.02 * k;
-        tmp.set(ox * spread + trailX * k * k * 4 + wave * oz, -0.09 - k * (0.2 - splat * 0.12) + speed * 0.004 * k, oz * spread + trailZ * k * k * 4 - wave * ox);
+        const curl = s >= SEGS - 2 ? (s - (SEGS - 3)) * 0.025 * (1 - splat) : 0;
+        tmp.set(ox * (spread + curl) + trailX * k * k * 4 + wave * oz, -0.09 - k * (0.2 - splat * 0.12) + speed * 0.004 * k + curl * 1.6, oz * (spread + curl) + trailZ * k * k * 4 - wave * ox);
         if (tmp.length() > INNER - seg.m.scale.x) tmp.setLength(INNER - seg.m.scale.x);
         seg.pos.lerp(tmp, Math.min(1, dt * (14 - s * 2)));
         seg.m.position.copy(seg.pos);
