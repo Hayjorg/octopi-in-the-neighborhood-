@@ -1,14 +1,14 @@
 // Octopi in the Neighborhood: the big-screen game. Tilt the tray, roll Squidge home.
 import * as THREE from '../vendor/three.module.min.js';
-import { mat, PALETTE } from './look.js?v=1798482318';
-import { LEVELS } from './levels.js?v=1798482318';
-import { T, R, buildTray, newBall, step, tiltFromStick } from './physics.js?v=1798482318';
-import { makeSquidge } from './squidge.js?v=1798482318';
-import { joinRoom, canPair, makeCode } from './net.js?v=1798482318';
-import { tiltReader } from './tilt.js?v=1798482318';
-import { makeJuice } from './juice.js?v=1798482318';
-import { makeQuirks } from './quirks.js?v=1798482318';
-import { makeRace, RACERS, sumoRows, shrinkRaft, GRAB_ROWS, GRAB_TIME } from './race.js?v=1798482318';
+import { mat, PALETTE } from './look.js?v=1798482436';
+import { LEVELS } from './levels.js?v=1798482436';
+import { T, R, buildTray, newBall, step, tiltFromStick } from './physics.js?v=1798482436';
+import { makeSquidge } from './squidge.js?v=1798482436';
+import { joinRoom, canPair, makeCode } from './net.js?v=1798482436';
+import { tiltReader } from './tilt.js?v=1798482436';
+import { makeJuice } from './juice.js?v=1798482436';
+import { makeQuirks } from './quirks.js?v=1798482436';
+import { makeRace, RACERS, sumoRows, shrinkRaft, GRAB_ROWS, GRAB_TIME } from './race.js?v=1798482436';
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -303,6 +303,7 @@ const camPos = new THREE.Vector3(0, 4, 7), camLook = new THREE.Vector3();
 const DT = 1 / 120;
 
 function startLevel(i) {
+  $('hPearls').parentElement.hidden = false;
   if (state.race) { state.race = false; state.sumo = false; state.grab = false; race.stop(); ballG.visible = pod.visible = true; }
   state.li = i; tray = buildTray(LEVELS[i]); tray.checkpointAt = null; ball = newBall(tray);
   buildMeshes(i);
@@ -498,7 +499,7 @@ function raceFrame(dt) {
   if (state.grab) { const left = Math.max(0, GRAB_TIME - race.time); $('hTime').textContent = Math.ceil(left); $('hTime').classList.toggle('low', left <= 10);
     if (state.mode === 'play' && left <= 10 && Math.ceil(left) !== state.lastTick) { state.lastTick = Math.ceil(left); sfx.tick(); } }
   $('hTray').textContent = state.grab ? 'Pearl grab' : state.sumo ? `Sumo raft: ${race.players.filter(p => !p.done).length} aboard` : `Race: ${tray.name}`;
-  const me = race.players[0]; $('hPearls').textContent = `${me.pearls}`;
+  const me = race.players[0]; $('hPearls').textContent = `${me.pearls}`; $('hPearls').parentElement.hidden = state.sumo;
   camera.position.add(juice.update(dt));
   renderer.render(scene, camera);
 }
