@@ -1,15 +1,15 @@
 // Octopi in the Neighborhood: the big-screen game. Tilt the tray, roll Squidge home.
 import * as THREE from '../vendor/three.module.min.js';
-import { mat, PALETTE } from './look.js?v=1798489191';
-import { LEVELS } from './levels.js?v=1798489191';
-import { T, R, buildTray, newBall, step, tiltFromStick } from './physics.js?v=1798489191';
-import { makeSquidge } from './squidge.js?v=1798489191';
-import { joinRoom, canPair, makeCode } from './net.js?v=1798489191';
-import { tiltReader } from './tilt.js?v=1798489191';
-import { makeJuice } from './juice.js?v=1798489191';
-import { makeQuirks } from './quirks.js?v=1798489191';
-import { makeSound } from './sound.js?v=1798489191';
-import { makeRace, RACERS, sumoRows, shrinkRaft, GRAB_ROWS, GRAB_TIME } from './race.js?v=1798489191';
+import { mat, PALETTE } from './look.js?v=1798489248';
+import { LEVELS } from './levels.js?v=1798489248';
+import { T, R, buildTray, newBall, step, tiltFromStick } from './physics.js?v=1798489248';
+import { makeSquidge } from './squidge.js?v=1798489248';
+import { joinRoom, canPair, makeCode } from './net.js?v=1798489248';
+import { tiltReader } from './tilt.js?v=1798489248';
+import { makeJuice } from './juice.js?v=1798489248';
+import { makeQuirks } from './quirks.js?v=1798489248';
+import { makeSound } from './sound.js?v=1798489248';
+import { makeRace, RACERS, sumoRows, shrinkRaft, GRAB_ROWS, GRAB_TIME } from './race.js?v=1798489248';
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -190,7 +190,8 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyV') toggleView();
   if (e.code === 'KeyB') blub();
   if (e.code === 'KeyH') quirks.nextHat();
-  if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); go(); }
+  if (e.code === 'Escape' || e.code === 'KeyP') { togglePause(); return; }
+  if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); if (state.paused) togglePause(); else go(); }
   if (e.code === 'KeyR' && state.mode === 'play') respawn(false);
 });
 addEventListener('keyup', e => keys.delete(e.code));
@@ -314,7 +315,26 @@ function clearLevel() {
   const last = state.li + 1 >= LEVELS.length;
   showPanel(`${tray.name} cleared`, `${Math.ceil(state.timeLeft)} seconds left and ${state.pearls} of ${tray.pearls.length} pearls: <b>${pts}</b> points. Total ${state.total}.`, last ? 'See total' : 'Next tray');
 }
-function showPanel(title, text, btn) { $('pTitle').textContent = title; $('pText').innerHTML = text; $('go').textContent = btn; $('panel').hidden = false; const t = state.mode === 'title'; $('menuBtn').hidden = t; $('raceBtn').hidden = !(t || state.mode === 'raceDone'); $('raceBtn').textContent = t ? 'Race (up to 4 players)' : (state.sumo || state.grab) ? 'Race instead' : 'Race this tray again'; $('sumoBtn').hidden = !t; $('grabBtn').hidden = !t; $('phoneCard').hidden = !t || smallScreen; $('pairBox').hidden = !t; $('how').hidden = !t; $('tiltRow').hidden = !t || !tiltOK; }
+/* ---------- pause ---------- */
+const canPause = () => state.mode === 'play' || state.mode === 'ready';
+function togglePause(force) {
+  const on = force === undefined ? !state.paused : force;
+  if (on && !canPause()) return;
+  state.paused = on; $('pause').hidden = !on;
+  sound.roll(0); sound.musicOn(!on && settings.music);
+  if (on) { sfx.click(); $('resumeBtn').focus(); } else { fadeIn(); }
+}
+function restartRound() {
+  togglePause(false);
+  if (state.grab) startGrab(); else if (state.sumo) startSumo(); else if (state.race) startRace(state.li); else startLevel(state.li);
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden && canPause()) togglePause(true); });
+// the title card shows the four ways to play as big tiles with a line about each
+const TILES = { go: ['Play', 'Solo: roll Squidge home across 3 trays'], raceBtn: ['Race', 'Up to 4 players, first home wins'], sumoBtn: ['Sumo raft', 'Shove the others off, last aboard wins'], grabBtn: ['Pearl grab', 'Most pearls in 60 seconds wins'] };
+function showPanel(title, text, btn) { $('pTitle').textContent = title; $('pText').innerHTML = text; $('go').textContent = btn; $('panel').hidden = false; const t = state.mode === 'title'; $('menuBtn').hidden = t; $('raceBtn').hidden = !(t || state.mode === 'raceDone'); $('raceBtn').textContent = t ? 'Race (up to 4 players)' : (state.sumo || state.grab) ? 'Race instead' : 'Race this tray again'; $('sumoBtn').hidden = !t; $('grabBtn').hidden = !t; $('phoneCard').hidden = !t || smallScreen; $('pairBox').hidden = !t; $('how').hidden = !t; $('tiltRow').hidden = !t || !tiltOK;
+  $('panel').classList.toggle('title', t);
+  if (t) for (const id in TILES) $(id).innerHTML = `${id === 'go' && btn !== 'Play' ? btn : TILES[id][0]}<small>${TILES[id][1]}</small>`;
+}
 function fadeIn() { sfx.whoosh(); const f = $('fade'); if (!f) return; f.classList.remove('go'); void f.offsetWidth; f.classList.add('go'); }
 function hidePanel() { fadeIn(); $('panel').hidden = true; $('phoneCard').hidden = true; }
 let flashT = 0;
@@ -498,6 +518,7 @@ function raceFrame(dt) {
   renderer.render(scene, camera);
 }
 function toTitle() {
+  state.paused = false; $('pause').hidden = true;
   sound.mood('title');
   state.race = false; state.sumo = false; state.grab = false; race.stop(); ballG.visible = pod.visible = true;
   state.mode = 'title'; tray = buildTray(LEVELS[state.li]); ball = newBall(tray); buildMeshes(state.li);
@@ -508,7 +529,8 @@ function toTitle() {
 function frame(dt) {
   tuneQuality(Math.min(dt, 0.2));
   dt = Math.min(dt, 0.05);
-  if (!tray) { renderer.render(scene, camera); return; }
+  if (!tray || state.paused) { renderer.render(scene, camera); return; }
+  if (state.mode === 'title') { yaw += dt * 0.12; camYaw += dt * 0.12; } // the title slowly circles the tray
   if (state.race) { raceFrame(Math.min(dt, 0.05)); return; }
   const st = readStick();
   const playing = state.mode === 'play';
@@ -625,6 +647,11 @@ $('raceBtn').addEventListener('click', () => { audio(); if (state.sumo && state.
 $('sumoBtn').addEventListener('click', () => { audio(); startSumo(); });
 $('grabBtn').addEventListener('click', () => { audio(); startGrab(); });
 $('menuBtn').addEventListener('click', toTitle);
+$('pauseBtn').addEventListener('click', () => togglePause());
+$('resumeBtn').addEventListener('click', () => togglePause(false));
+$('restartBtn').addEventListener('click', restartRound);
+$('quitBtn').addEventListener('click', toTitle);
+$('pSetBtn').addEventListener('click', () => { $('settings').hidden = false; });
 $('phoneBtn').addEventListener('click', () => { $('phoneCard').hidden = !$('phoneCard').hidden; });
 $('phoneClose').addEventListener('click', () => { $('phoneCard').hidden = true; });
 $('tiltBtn').addEventListener('click', async () => {
@@ -658,4 +685,4 @@ function boot(data) {
 }
 window.claude?.hot?.snapshot?.(() => ({ li: state.li }));
 if (window.claude?.hot?.ready) window.claude.hot.ready(boot); else boot(window.claude?.hot?.data ?? {});
-window.__octopi = { quality, race, startRace, startSumo, startGrab, toTitle, phoneOrder, quirks, blub, frame, state, go, get yaw() { return camYaw; }, get ball() { return ball; }, get tray() { return tray; }, keys, settings, toggleView, phones, onPad };
+window.__octopi = { togglePause, restartRound, quality, race, startRace, startSumo, startGrab, toTitle, phoneOrder, quirks, blub, frame, state, go, get yaw() { return camYaw; }, get ball() { return ball; }, get tray() { return tray; }, keys, settings, toggleView, phones, onPad };
