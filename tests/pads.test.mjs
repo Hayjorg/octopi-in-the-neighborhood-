@@ -19,8 +19,10 @@ for (const [speed, push] of [[2, 0.3], [3.5, 0.6], [6, 1]]) for (const [from, ga
 }
 // booster on Kelp speedway shoots you forward at full speed
 const kelp = buildTray(LEVELS.find(l => l.name === 'Kelp speedway')), kp = findPads(kelp), kb = newBall(kelp);
-kb.v.z = -3; let hit = null;
+kb.p.x = 6 * T; kb.p.z = 7 * T; kb.v.x = 2; kb.v.z = 0; let hit = null;
 for (let i = 0; i < 600 && !hit; i++) { step(kelp, kb, { x: 0, z: 0 }, 1 / 120); hit = applyPads(kp, kb, 1 / 120); }
-ok(hit && hit.kind === 'boost' && -kb.v.z >= BOOST_SPEED - 0.01, `booster sets forward speed to ${(-kb.v.z).toFixed(1)}`);
-const p2 = findPads(kelp); ok(p2.filter(p => p.kind === 'boost').length === 12, 'Kelp speedway winds through 12 boosters');
+ok(hit && hit.kind === 'boost' && kb.v.x >= BOOST_SPEED - 0.01, `booster sets speed to ${kb.v.x.toFixed(1)}`);
+const p2 = findPads(kelp); ok(p2.filter(p => p.kind === 'boost').length === 8, 'Kelp speedway winds through 8 boosters');
+const back = newBall(kelp); back.p.x = 6 * T; back.p.z = 7 * T; back.v.x = -3; back.v.z = 0;
+ok(!applyPads(kp, back, 1 / 120) && back.v.x === -3, 'rolling backward over a booster does nothing');
 process.exit(fails ? 1 : 0);
