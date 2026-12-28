@@ -39,6 +39,7 @@ scene.add(pivot); pivot.add(inner); inner.add(trayG);
 
 // the neighborhood far below: shell houses on the sea floor, and rising bubbles
 const town = new THREE.Group(); scene.add(town);
+const neighbors = [];
 {
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(500, 500), new THREE.MeshStandardMaterial({ color: 0x2a8f8f, roughness: 1 }));
   floor.rotation.x = -Math.PI / 2; floor.position.y = -16; town.add(floor);
@@ -53,6 +54,14 @@ const town = new THREE.Group(); scene.add(town);
     const dr = new THREE.Mesh(door, doorMat); dr.scale.setScalar(s * 0.9);
     dr.position.set(h.position.x - Math.cos(a) * s * 0.98, -16 + s * 0.3, h.position.z - Math.sin(a) * s * 0.98);
     dr.lookAt(h.position.x - Math.cos(a) * 10, dr.position.y, h.position.z - Math.sin(a) * 10); town.add(dr);
+  }
+  // the neighbors: a few octopi hanging out by their front doors, waving as you roll past
+  const neighborColors = [0x9b5de5, 0x00bbf9, 0xf15bb5, 0xfee440, 0x00f5d4, 0xff9f1c];
+  for (let i = 0; i < 6; i++) {
+    const nb = makeSquidge(neighborColors[i]), a = (i / 6) * Math.PI * 2 + 0.4, d = 12 + (i % 3) * 7;
+    nb.group.scale.setScalar(4); nb.group.position.set(Math.cos(a) * d + 6, -16 + 1.9, Math.sin(a) * d + 10);
+    nb.group.lookAt(6, -16 + 1.9, 10); nb.group.rotateY(Math.PI);
+    town.add(nb.group); neighbors.push({ nb, phase: i * 1.3 });
   }
   const kelp = new THREE.CylinderGeometry(0.12, 0.2, 1, 6), kelpMat = new THREE.MeshStandardMaterial({ color: 0x3d9a5b });
   for (let i = 0; i < 40; i++) {
@@ -83,10 +92,15 @@ squidge.group.traverse(o => { o.castShadow = false; });
 
 /* ---------- trays ---------- */
 const THEMES = [
-  { floor: 0xead7a8, edge: 0xd9bf86, wall: 0x7a5a42, post: 0xff8c69 },
-  { floor: 0xc08a5b, edge: 0xa8744a, wall: 0x6b4a33, post: 0xffd166 },
-  { floor: 0x86654a, edge: 0x6f5039, wall: 0xc9a24a, post: 0x8ecae6 },
+  { floor: 0xead7a8, edge: 0xd9bf86, wall: 0x7a5a42, post: 0xff8c69, tex: 'sand.jpg' },
+  { floor: 0xc08a5b, edge: 0xa8744a, wall: 0x6b4a33, post: 0xffd166, tex: 'planks.jpg' },
+  { floor: 0x86654a, edge: 0x6f5039, wall: 0xc9a24a, post: 0x8ecae6, tex: 'planks.jpg', tint: [0x8f7563, 0x7d6553] },
 ];
+const texCache = {};
+function floorTexture(name, done) {
+  if (texCache[name]) { done(texCache[name]); return; }
+  new THREE.TextureLoader().load('textures/' + name, t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; texCache[name] = t; done(t); }, undefined, () => {});
+}
 let tray = null, ball = null, pearlMeshes = [], clam = null, boxes = [];
 function buildMeshes(li) {
   for (const c of [...trayG.children]) { trayG.remove(c); c.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
@@ -97,6 +111,13 @@ function buildMeshes(li) {
   const fl = new THREE.InstancedMesh(new THREE.BoxGeometry(T, 0.6, T), new THREE.MeshStandardMaterial({ roughness: 0.85 }), Math.max(1, floors.length));
   floors.forEach(([r, c], i) => { m4.makeTranslation(c * T, -0.3, r * T); fl.setMatrixAt(i, m4); fl.setColorAt(i, col.set((r + c) % 2 ? th.floor : th.edge)); });
   fl.count = floors.length; fl.receiveShadow = true; trayG.add(fl);
+  if (th.tex && !window.__OCTOPI_RENDERER__) floorTexture(th.tex, tex => { // painted texture, when the file is there
+    if (!fl.parent) return;
+    fl.material.map = tex; fl.material.needsUpdate = true;
+    const tint = th.tint || [0xffffff, 0xeeeeee];
+    floors.forEach(([r, c], i) => fl.setColorAt(i, col.set(tint[(r + c) % 2])));
+    fl.instanceColor.needsUpdate = true;
+  });
   if (walls.length) {
     const wl = new THREE.InstancedMesh(new THREE.BoxGeometry(T, 1.8, T), new THREE.MeshStandardMaterial({ color: th.wall, roughness: 0.7 }), walls.length);
     walls.forEach(([r, c], i) => { m4.makeTranslation(c * T, 0.3, r * T); wl.setMatrixAt(i, m4); });
@@ -367,6 +388,8 @@ function frame(dt) {
   tray.pearls.forEach((pe, i) => { const m = pearlMeshes[i]; m.visible = !pe.got; m.position.y = 0.45 + Math.sin(t * 2.5 + i) * 0.06; });
   if (clam) { clam.userData.hinge.rotation.x = -0.75 - Math.sin(t * 1.6) * 0.15; clam.userData.glow.scale.setScalar(1 + Math.sin(t * 4) * 0.12); }
   for (const cp of tray.checkpoints) if (cp.flag) cp.flag.rotation.z = tray.checkpointAt === cp ? -1.2 : 0;
+  // neighbors bob and wave their tentacles
+  for (const { nb, phase } of neighbors) { const k = t * 1.4 + phase; v3.set(Math.sin(k) * 3, 0, Math.cos(k * 0.7) * 2); nb.update(dt, v3, 0, false); }
   // bubbles rise
   for (let i = 0; i < BN; i++) { let y = bubblePos[i * 3 + 1] + dt * (0.6 + (i % 5) * 0.15); if (y > 14) y = -16; bubblePos[i * 3 + 1] = y; }
   bubbleGeo.attributes.position.needsUpdate = true;
