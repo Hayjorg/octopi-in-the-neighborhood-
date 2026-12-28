@@ -1,9 +1,10 @@
 // Race mode: up to 4 octopi on one tray, each with its own tilt. Empty seats go to neighbor bots.
 // Uses the same physics as solo (one step per ball), so it never changes how the ball handles.
 import * as THREE from '../vendor/three.module.min.js';
-import { T, R, newBall, step, tiltFromStick, tilePath, autopilot } from './physics.js?v=1798496688';
-import { makeSquidge } from './squidge.js?v=1798496688';
-import { PALETTE } from './look.js?v=1798496688';
+import { T, R, newBall, step, tiltFromStick, tilePath, autopilot } from './physics.js?v=1798496922';
+import { applyPads } from './pads.js?v=1798496922';
+import { makeSquidge } from './squidge.js?v=1798496922';
+import { PALETTE } from './look.js?v=1798496922';
 
 export const RACERS = [
   { name: 'Squidge', color: PALETTE.coral },
@@ -174,6 +175,8 @@ export function makeRace({ inner }) {
           tray.checkpointAt = p.cp;
           const e = step(tray, p.ball, tiltFromStick(st.x, st.y, 0), DT);
           p.cp = tray.checkpointAt;
+          const pd = tray.pads && applyPads(tray.pads, p.ball, DT);
+          if (pd) ev.push({ k: pd.kind, p, pad: pd });
           if (e.pearl) { p.pearls++; ev.push({ k: 'pearl', p }); if (mode === 'grab') respawnPearl(tray, e.pearl, players); }
           if (e.checkpoint && p.human) ev.push({ k: 'check', p });
           if (e.impact > 2.5 && p.human) ev.push({ k: 'bump', p, v: e.impact });

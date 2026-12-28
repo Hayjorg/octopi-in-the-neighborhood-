@@ -48,6 +48,7 @@ export function makeSound(settings) {
     goal: () => { [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone(f, 0.22, 'triangle', 0.14, null, i * 0.09)); sfx.cheer(0.25); },
     tick: () => tone(1200, 0.05, 'square', 0.05),
     go: () => { tone(784, 0.12, 'triangle', 0.15); tone(1568, 0.3, 'triangle', 0.13, null, 0.1); },
+    boing: () => { tone(180, 0.35, 'triangle', 0.18, 720); tone(360, 0.25, 'sine', 0.08, 1100, 0.04); },
     whoosh: () => hiss(0.35, 500, 2600, 0.12),
     click: () => tone(660, 0.05, 'triangle', 0.08),
     shrink: () => { tone(220, 0.5, 'sawtooth', 0.05, 110); hiss(0.5, 800, 200, 0.08, 'lowpass'); },
