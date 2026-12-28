@@ -17,12 +17,13 @@ export function tiltReader() {
     beta = e.beta; gamma = e.gamma; got = true; o.live = true;
     if (needCenter) { base = raw(); needCenter = false; }
   }
-  const shape = (deg) => {
-    const m = Math.abs(deg) - o.dead;
-    if (m <= 0) return 0;
+  // The dead zone is round, so the ball rolls exactly the way the phone leans instead of snapping to an axis.
+  const shape = (r, f) => {
+    const deg = Math.hypot(r, f), m = deg - o.dead;
+    if (m <= 0) return { x: 0, y: 0 };
     let v = Math.min(1, m / Math.max(5, o.sens - o.dead));
     v = v * (0.55 + 0.45 * v);
-    return Math.sign(deg) * v;
+    return { x: r / deg * v, y: f / deg * v };
   };
   o.start = async () => {
     try {
@@ -39,7 +40,8 @@ export function tiltReader() {
     const p = raw();
     let dr = p.r - base.r, df = p.f - base.f;
     if (dr > 180) dr -= 360; if (dr < -180) dr += 360;
-    return { x: shape(dr) * (o.flipX ? -1 : 1), y: shape(df) * (o.flipY ? -1 : 1) };
+    const s = shape(dr, df);
+    return { x: s.x * (o.flipX ? -1 : 1), y: s.y * (o.flipY ? -1 : 1) };
   };
   return o;
 }

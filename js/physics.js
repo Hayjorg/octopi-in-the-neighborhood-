@@ -7,6 +7,13 @@ export const R = 0.5;          // ball radius
 export const MAX_TILT = 18 * Math.PI / 180;
 const G = 9.8, FLOOR_BOTTOM = -0.6, WALL_TOP = 1.2, POST_R = 0.45, POST_TOP = 1.0;
 const MAX_SPEED = 14, FALL_Y = -8;
+// Ball feel. Raise GRIP for tighter turns and braking, raise SETTLE to stop sooner on a flat tray.
+const TILT_RATE = 18;         // how fast the tray chases the stick, per second (about 55 ms behind)
+const ROLL_DRAG = 0.55;       // slows the ball in every direction; this sets the top speed
+const GRIP = 1.6;             // extra slowing, at full tilt, of any motion that isn't downhill
+const SETTLE = 0.9;           // steady slowing on a flat tray, so the ball comes to a real stop
+const SETTLE_TILT = 3 * Math.PI / 180; // SETTLE fades to nothing by this tilt
+const FLAT = 0.001;           // radians; below this the tray counts as flat
 
 export function buildTray(level) {
   const rows = level.rows, H = rows.length, W = Math.max(...rows.map(r => r.length));
@@ -42,6 +49,28 @@ export function tiltFromStick(sx, sy, yaw) {
   const m = Math.hypot(tx, tz);
   if (m > 1) { tx /= m; tz /= m; }
   return { x: tx * MAX_TILT, z: tz * MAX_TILT }; // each part in radians
+}
+
+// Move the tray's tilt toward the target. Run once per physics step, so it feels the same at any frame rate.
+export function easeTilt(cur, target, dt) {
+  const e = 1 - Math.exp(-TILT_RATE * dt);
+  cur.x += (target.x - cur.x) * e; cur.z += (target.z - cur.z) * e;
+}
+
+// Rolling resistance on the floor. Downhill motion only gets ROLL_DRAG, so even a tiny tilt starts the ball.
+function rollResist(v, tilt, dt) {
+  const k = 1 - ROLL_DRAG * dt, a = Math.hypot(tilt.x, tilt.z);
+  v.x *= k; v.z *= k;
+  let dx = 0, dz = 0; // downhill part of the velocity; none on a flat tray
+  if (a > FLAT) {
+    const ux = tilt.x / a, uz = tilt.z / a, down = Math.max(0, v.x * ux + v.z * uz);
+    dx = down * ux; dz = down * uz;
+  }
+  const ox = v.x - dx, oz = v.z - dz, off = Math.hypot(ox, oz);
+  if (off < 1e-9) return;
+  const slow = SETTLE * Math.max(0, 1 - a / SETTLE_TILT) * dt;
+  const keep = Math.max(0, off * (1 - GRIP * Math.min(1, a / MAX_TILT) * dt) - slow) / off;
+  v.x = dx + ox * keep; v.z = dz + oz * keep;
 }
 
 export function gravity(tilt) {
@@ -108,9 +137,9 @@ export function step(tray, b, tilt, dt) {
     b.v.x += (kick - vn) * nx; b.v.z += (kick - vn) * nz;
     ev.post = Math.max(ev.post, kick);
   }
-  // rolling friction on the floor, a little air drag otherwise
-  const damp = b.grounded ? 0.55 : 0.05;
-  b.v.x *= 1 - damp * dt; b.v.z *= 1 - damp * dt;
+  // rolling resistance on the floor, a little air drag otherwise
+  if (b.grounded) rollResist(b.v, tilt, dt);
+  else { b.v.x *= 1 - 0.05 * dt; b.v.z *= 1 - 0.05 * dt; }
 
   if (b.p.y > -0.5) {
     for (const pe of tray.pearls) if (!pe.got && Math.hypot(b.p.x - pe.x, b.p.z - pe.z) < 0.9) { pe.got = true; ev.pearl = pe; }

@@ -1,7 +1,7 @@
 // Octopi in the Neighborhood: the big-screen game. Tilt the tray, roll Squidge home.
 import * as THREE from '../vendor/three.module.min.js';
 import { LEVELS } from './levels.js';
-import { T, R, buildTray, newBall, step, tiltFromStick } from './physics.js';
+import { T, R, buildTray, newBall, step, tiltFromStick, easeTilt } from './physics.js';
 import { makeSquidge } from './squidge.js';
 import { joinRoom, canPair, makeCode } from './net.js';
 import { tiltReader } from './tilt.js';
@@ -247,6 +247,9 @@ function renderPairState() {
 /* ---------- game flow ---------- */
 const state = { mode: 'title', li: 0, timeLeft: 60, pearls: 0, total: 0, readyT: 0, lastTick: 0 };
 let tiltCur = { x: 0, z: 0 }, yaw = 0, anchor = new THREE.Vector3(), acc = 0;
+// The ball is drawn between its last two physics steps, so it glides at any screen refresh rate.
+const drawP = new THREE.Vector3(), prevP = new THREE.Vector3(), moved = new THREE.Vector3();
+function placeBall() { drawP.copy(ball.p); prevP.copy(ball.p); anchor.copy(drawP); acc = 0; }
 const camPos = new THREE.Vector3(0, 4, 7), camLook = new THREE.Vector3();
 const DT = 1 / 120;
 
@@ -254,14 +257,14 @@ function startLevel(i) {
   state.li = i; tray = buildTray(LEVELS[i]); tray.checkpointAt = null; ball = newBall(tray);
   buildMeshes(i);
   state.timeLeft = tray.time; state.pearls = 0; state.mode = 'ready'; state.readyT = 1.4;
-  tiltCur = { x: 0, z: 0 }; yaw = 0; anchor.set(ball.p.x, ball.p.y, ball.p.z);
+  tiltCur = { x: 0, z: 0 }; yaw = 0; placeBall();
   camPos.set(0, 3.4, 6.5);
   hidePanel(); flash(LEVELS[i].name);
   hud();
 }
 function respawn(penalty = true) {
   Object.assign(ball, newBall(tray));
-  anchor.set(ball.p.x, ball.p.y, ball.p.z);
+  placeBall();
   tiltCur = { x: 0, z: 0 };
   yaw = tray.checkpointAt ? yaw : 0;
   if (penalty) { state.timeLeft = Math.max(0, state.timeLeft - 3); flash('Splash! Back to the mailbox, minus 3 seconds.'); }
@@ -307,32 +310,34 @@ function frame(dt) {
   const st = readStick();
   const playing = state.mode === 'play';
   if (state.mode === 'ready') { state.readyT -= dt; if (state.readyT <= 0) state.mode = 'play'; }
-  // tray tilt follows the stick, eased
   const target = playing ? tiltFromStick(st.x, st.y, yaw) : { x: 0, z: 0 };
-  const e = Math.min(1, dt * 9);
-  tiltCur.x += (target.x - tiltCur.x) * e; tiltCur.z += (target.z - tiltCur.z) * e;
   if (keys.has('KeyQ')) yaw += dt * 2; if (keys.has('KeyE')) yaw -= dt * 2;
-  // physics in fixed steps
+  // physics in fixed steps; the tray's tilt eases after the stick inside the same steps
+  moved.copy(drawP);
   if (playing || state.mode === 'clear') {
     acc += dt;
     let n = 0;
     while (acc >= DT && n++ < 8) {
       acc -= DT;
+      easeTilt(tiltCur, target, DT);
+      prevP.copy(ball.p);
       const ev = step(tray, ball, state.mode === 'clear' ? { x: 0, z: 0 } : tiltCur, DT);
       if (state.mode !== 'play') continue;
       if (ev.impact > 2.5) sfx.bump(ev.impact);
       if (ev.post) { sfx.post(); buzz(30); }
       if (ev.pearl) { state.pearls++; sfx.pearl(); buzz(20); }
       if (ev.checkpoint) { sfx.check(); buzz(60); flash('Mailbox checkpoint'); }
-      if (ev.fell) { sfx.fall(); buzz(200); respawn(true); }
+      if (ev.fell) { sfx.fall(); buzz(200); respawn(true); moved.copy(drawP); break; }
       if (ev.goal) { clearLevel(); break; }
     }
+    drawP.lerpVectors(prevP, ball.p, clamp(acc / DT, 0, 1));
     if (playing) {
       state.timeLeft -= dt;
       if (state.timeLeft <= 10 && Math.ceil(state.timeLeft) !== state.lastTick) { state.lastTick = Math.ceil(state.timeLeft); sfx.tick(); }
       if (state.timeLeft <= 0 && state.mode === 'play') { state.mode = 'timeup'; sfx.fall(); showPanel('Out of time', 'The neighbors left the porch light on. Try this tray again.', 'Retry'); }
     }
-  }
+  } else easeTilt(tiltCur, target, dt);
+  moved.subVectors(drawP, moved);
   // camera heading follows the roll when moving forward-ish
   const sp = Math.hypot(ball.v.x, ball.v.z);
   if (playing && sp > 1.2) {
@@ -344,15 +349,14 @@ function frame(dt) {
   const a = Math.hypot(tiltCur.x, tiltCur.z);
   if (a > 1e-5) qTilt.setFromAxisAngle(axis.set(tiltCur.z / a, 0, -tiltCur.x / a), a); else qTilt.identity();
   pivot.quaternion.copy(qTilt);
-  anchor.x = ball.p.x; anchor.z = ball.p.z;
-  if (ball.grounded || ball.p.y > -0.3) anchor.y += (ball.p.y - anchor.y) * Math.min(1, dt * 12);
+  anchor.x = drawP.x; anchor.z = drawP.z;
+  if (ball.grounded || drawP.y > -0.3) anchor.y += (drawP.y - anchor.y) * Math.min(1, dt * 12);
   inner.position.set(-anchor.x, -anchor.y, -anchor.z);
   town.position.set(-anchor.x, -anchor.y, -anchor.z);
-  ballG.position.set(ball.p.x, ball.p.y, ball.p.z);
-  if (sp > 1e-3 || Math.abs(ball.v.y) > 1e-3) { // roll: spin axis = up x velocity
-    v3.set(ball.v.z, 0, -ball.v.x); const w = v3.length() / R;
-    if (w > 1e-4) { qYaw.setFromAxisAngle(v3.normalize(), w * dt); ballG.quaternion.premultiply(qYaw); }
-  }
+  ballG.position.set(drawP.x, drawP.y, drawP.z);
+  v3.set(moved.z, 0, -moved.x); // roll: spin axis = up x distance moved, so the glass never slips on the floor
+  const turn = v3.length() / R;
+  if (turn > 1e-6) { qYaw.setFromAxisAngle(v3.normalize(), turn); ballG.quaternion.premultiply(qYaw); }
   // Squidge stays upright in the world and faces the camera
   pod.position.copy(ballG.position);
   qInv.copy(qTilt).invert();
@@ -371,7 +375,7 @@ function frame(dt) {
   for (let i = 0; i < BN; i++) { let y = bubblePos[i * 3 + 1] + dt * (0.6 + (i % 5) * 0.15); if (y > 14) y = -16; bubblePos[i * 3 + 1] = y; }
   bubbleGeo.attributes.position.needsUpdate = true;
   // camera
-  ballWorld.set(ball.p.x - anchor.x, ball.p.y - anchor.y, ball.p.z - anchor.z).applyQuaternion(qTilt);
+  ballWorld.set(drawP.x - anchor.x, drawP.y - anchor.y, drawP.z - anchor.z).applyQuaternion(qTilt);
   fwd.set(-Math.sin(yaw), 0, -Math.cos(yaw));
   const fov = fp ? settings.fov : 55;
   if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
@@ -381,7 +385,7 @@ function frame(dt) {
     if (settings.horizon) { camera.up.set(0, 1, 0); camLook.copy(camPos).addScaledVector(fwd, 4).y -= 0.9; }
     else { camera.up.copy(UP).applyQuaternion(qTilt); v3.copy(fwd).applyQuaternion(qTilt); camLook.copy(camPos).addScaledVector(v3, 4).addScaledVector(camera.up, -0.9); }
   } else {
-    const falling = !ball.grounded && ball.p.y < -0.3;
+    const falling = !ball.grounded && drawP.y < -0.3;
     v3.copy(fwd).multiplyScalar(-6.5); v3.y = 3.4;
     camPos.lerp(v3, Math.min(1, dt * 6));
     camera.position.copy(camPos); camera.up.set(0, 1, 0);
@@ -432,7 +436,7 @@ function boot(data) {
   if (Number.isInteger(data.li) && data.li >= 0 && data.li < LEVELS.length) state.li = data.li;
   resize(); syncSettings(); setupPairing();
   tray = buildTray(LEVELS[state.li]); ball = newBall(tray); buildMeshes(state.li);
-  anchor.set(ball.p.x, ball.p.y, ball.p.z);
+  placeBall();
   showPanel('Octopi in the Neighborhood', 'Squidge the octopus is rolling home in a glass ball. Tilt the tray to reach the open clam before time runs out, and grab pearls on the way.', state.li ? `Play from tray ${state.li + 1}` : 'Play');
   hud();
   if (!window.__OCTOPI_RENDERER__) { let last = performance.now(); const loop = n => { frame((n - last) / 1000); last = n; requestAnimationFrame(loop); }; requestAnimationFrame(loop); }
