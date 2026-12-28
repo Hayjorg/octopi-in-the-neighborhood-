@@ -1,13 +1,14 @@
 // Octopi in the Neighborhood: the big-screen game. Tilt the tray, roll Squidge home.
 import * as THREE from '../vendor/three.module.min.js';
-import { mat, PALETTE } from './look.js?v=1798482213';
-import { LEVELS } from './levels.js?v=1798482213';
-import { T, R, buildTray, newBall, step, tiltFromStick } from './physics.js?v=1798482213';
-import { makeSquidge } from './squidge.js?v=1798482213';
-import { joinRoom, canPair, makeCode } from './net.js?v=1798482213';
-import { tiltReader } from './tilt.js?v=1798482213';
-import { makeQuirks } from './quirks.js?v=1798482213';
-import { makeRace, RACERS, sumoRows, shrinkRaft, GRAB_ROWS, GRAB_TIME } from './race.js?v=1798482213';
+import { mat, PALETTE } from './look.js?v=1798482274';
+import { LEVELS } from './levels.js?v=1798482274';
+import { T, R, buildTray, newBall, step, tiltFromStick } from './physics.js?v=1798482274';
+import { makeSquidge } from './squidge.js?v=1798482274';
+import { joinRoom, canPair, makeCode } from './net.js?v=1798482274';
+import { tiltReader } from './tilt.js?v=1798482274';
+import { makeJuice } from './juice.js?v=1798482274';
+import { makeQuirks } from './quirks.js?v=1798482274';
+import { makeRace, RACERS, sumoRows, shrinkRaft, GRAB_ROWS, GRAB_TIME } from './race.js?v=1798482274';
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -93,6 +94,7 @@ const squidge = makeSquidge(0xff7a6b);
 const pod = new THREE.Group(); pod.add(squidge.group); inner.add(pod);
 squidge.group.traverse(o => { o.castShadow = false; });
 const race = makeRace({ inner });
+const juice = makeJuice(inner);
 
 /* ---------- trays ---------- */
 const THEMES = [
@@ -323,12 +325,13 @@ function clearLevel() {
   state.mode = 'clear';
   const pts = Math.ceil(state.timeLeft) * 10 + state.pearls * 50;
   state.total += pts;
-  sfx.goal(); buzz(250); squidge.splat(0.6); quirks.event('clear');
+  sfx.goal(); buzz(250); squidge.splat(0.6); quirks.event('clear'); if (tray.goal) juice.confetti(tray.goal.x, 0.5, tray.goal.z);
   const last = state.li + 1 >= LEVELS.length;
   showPanel(`${tray.name} cleared`, `${Math.ceil(state.timeLeft)} seconds left and ${state.pearls} of ${tray.pearls.length} pearls: <b>${pts}</b> points. Total ${state.total}.`, last ? 'See total' : 'Next tray');
 }
 function showPanel(title, text, btn) { $('pTitle').textContent = title; $('pText').innerHTML = text; $('go').textContent = btn; $('panel').hidden = false; const t = state.mode === 'title'; $('menuBtn').hidden = t; $('raceBtn').hidden = !(t || state.mode === 'raceDone'); $('raceBtn').textContent = t ? 'Race (up to 4 players)' : (state.sumo || state.grab) ? 'Race instead' : 'Race this tray again'; $('sumoBtn').hidden = !t; $('grabBtn').hidden = !t; $('phoneCard').hidden = !t || smallScreen; $('pairBox').hidden = !t; $('how').hidden = !t; $('tiltRow').hidden = !t || !tiltOK; }
-function hidePanel() { $('panel').hidden = true; $('phoneCard').hidden = true; }
+function fadeIn() { const f = $('fade'); if (!f) return; f.classList.remove('go'); void f.offsetWidth; f.classList.add('go'); }
+function hidePanel() { fadeIn(); $('panel').hidden = true; $('phoneCard').hidden = true; }
 let flashT = 0;
 function flash(msg) { $('flash').textContent = msg; $('flash').classList.add('on'); flashT = 2.2; }
 function hud() {
@@ -427,6 +430,7 @@ function endRace() {
   const list = race.results().map((p, n) => `<li><b style="color:#${p.color.toString(16).padStart(6, '0')}">${p.place ? n + 1 + '. ' : '— '}${p.name}</b> ${p.human ? '(player ' + (p.i + 1) + ')' : '(neighbor)'}${p.place ? '' : ', still rolling'} · ${p.pearls} pearls</li>`).join('');
   race.crown();
   const win = race.results()[0];
+  if (win && win.ball) juice.confetti(win.ball.p.x, 0.5, win.ball.p.z);
   sfx.goal(); quirks.event('clear'); buzz(250);
   const sumoList = race.results().map((p, n) => `<li><b style="color:#${p.color.toString(16).padStart(6, '0')}">${n + 1}. ${p.name}</b> ${p.human ? '(player ' + (p.i + 1) + ')' : '(neighbor)'}${p.out ? '' : ', still aboard'}</li>`).join('');
   const grabList = race.results().map((p, n) => `<li><b style="color:#${p.color.toString(16).padStart(6, '0')}">${n + 1}. ${p.name}</b> ${p.human ? '(player ' + (p.i + 1) + ')' : '(neighbor)'} · ${p.pearls} pearls</li>`).join('');
@@ -446,13 +450,13 @@ function raceFrame(dt) {
   }
   const evs = race.update(dt, state.mode === 'play', stickFor);
   for (const e of evs) {
-    if (e.k === 'pearl') sfx.pearl();
+    if (e.k === 'pearl') { sfx.pearl(); juice.sparkle(e.p.ball.p.x, 0.45, e.p.ball.p.z); }
     else if (e.k === 'check') sfx.check();
     else if (e.k === 'bump') sfx.bump(e.v);
-    else if (e.k === 'clonk') { sfx.post(); if (e.humans) buzz(40); }
-    else if (e.k === 'fall') { if (e.p.human) { sfx.fall(); quirks.event('fall'); } }
-    else if (e.k === 'home') { sfx.goal(); flash(`${e.p.name} is home! Place ${e.p.place}`); }
-    else if (e.k === 'out') { sfx.fall(); flash(`${e.p.name} fell off the raft!`); quirks.event('fall'); if (e.p.human) buzz(250); }
+    else if (e.k === 'clonk') { sfx.post(); if (e.humans) buzz(40); juice.shake(Math.min(0.3, e.v * 0.04)); }
+    else if (e.k === 'fall') { juice.splash(e.p.ball.p.x, -1, e.p.ball.p.z); if (e.p.human) { sfx.fall(); quirks.event('fall'); } }
+    else if (e.k === 'home') { juice.confetti(e.p.ball.p.x, 0.5, e.p.ball.p.z); sfx.goal(); flash(`${e.p.name} is home! Place ${e.p.place}`); }
+    else if (e.k === 'out') { juice.splash(e.p.ball.p.x, -1.5, e.p.ball.p.z); juice.shake(0.18); sfx.fall(); flash(`${e.p.name} fell off the raft!`); quirks.event('fall'); if (e.p.human) buzz(250); }
   }
   if (state.sumo && state.mode === 'play' && tray.sumoR > 1) { // the raft shrinks ring by ring
     state.shrinkT -= dt;
@@ -484,6 +488,7 @@ function raceFrame(dt) {
     if (state.mode === 'play' && left <= 10 && Math.ceil(left) !== state.lastTick) { state.lastTick = Math.ceil(left); sfx.tick(); } }
   $('hTray').textContent = state.grab ? 'Pearl grab' : state.sumo ? `Sumo raft: ${race.players.filter(p => !p.done).length} aboard` : `Race: ${tray.name}`;
   const me = race.players[0]; $('hPearls').textContent = `${me.pearls}`;
+  camera.position.add(juice.update(dt));
   renderer.render(scene, camera);
 }
 function toTitle() {
@@ -513,11 +518,11 @@ function frame(dt) {
       acc -= DT;
       const ev = step(tray, ball, state.mode === 'clear' ? { x: 0, z: 0 } : tiltCur, DT);
       if (state.mode !== 'play') continue;
-      if (ev.impact > 2.5) sfx.bump(ev.impact);
-      if (ev.post) { sfx.post(); buzz(30); }
-      if (ev.pearl) { state.pearls++; sfx.pearl(); buzz(20); if (Math.random() < 0.4) quirks.event('pearl'); }
+      if (ev.impact > 2.5) { sfx.bump(ev.impact); if (ev.impact > 4) { juice.dust(ball.p.x, ball.p.y, ball.p.z, ev.impact); juice.shake(ev.impact * 0.03); } }
+      if (ev.post) { sfx.post(); buzz(30); juice.pop(ball.p.x, ball.p.y, ball.p.z, THEMES[state.li % THEMES.length].post); juice.shake(0.12); }
+      if (ev.pearl) { state.pearls++; sfx.pearl(); buzz(20); juice.sparkle(ev.pearl.x, 0.45, ev.pearl.z); if (Math.random() < 0.4) quirks.event('pearl'); }
       if (ev.checkpoint) { sfx.check(); buzz(60); flash('Mailbox checkpoint'); }
-      if (ev.fell) { sfx.fall(); buzz(200); respawn(true); quirks.event('fall'); }
+      if (ev.fell) { sfx.fall(); buzz(200); juice.splash(ball.p.x, anchor.y - 1, ball.p.z); juice.shake(0.2); respawn(true); quirks.event('fall'); }
       if (ev.goal) { clearLevel(); break; }
     }
     if (playing) {
@@ -585,6 +590,7 @@ function frame(dt) {
   if (rollGain && ac) rollGain.gain.setTargetAtTime(ball.grounded && playing ? Math.min(0.12, sp * 0.012) : 0, ac.currentTime, 0.05);
   $('src').textContent = { keys: 'Keys', drag: 'Drag', gamepad: 'Gamepad', tilt: 'This device', phone: 'Phone' }[st.src];
   hud();
+  camera.position.add(juice.update(dt));
   renderer.render(scene, camera);
 }
 
