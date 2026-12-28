@@ -1,13 +1,13 @@
 // Octopi in the Neighborhood: the big-screen game. Tilt the tray, roll Squidge home.
 import * as THREE from '../vendor/three.module.min.js';
-import { mat, PALETTE } from './look.js?v=1798482143';
-import { LEVELS } from './levels.js?v=1798482143';
-import { T, R, buildTray, newBall, step, tiltFromStick } from './physics.js?v=1798482143';
-import { makeSquidge } from './squidge.js?v=1798482143';
-import { joinRoom, canPair, makeCode } from './net.js?v=1798482143';
-import { tiltReader } from './tilt.js?v=1798482143';
-import { makeQuirks } from './quirks.js?v=1798482143';
-import { makeRace, RACERS, sumoRows, shrinkRaft, GRAB_ROWS, GRAB_TIME } from './race.js?v=1798482143';
+import { mat, PALETTE } from './look.js?v=1798482213';
+import { LEVELS } from './levels.js?v=1798482213';
+import { T, R, buildTray, newBall, step, tiltFromStick } from './physics.js?v=1798482213';
+import { makeSquidge } from './squidge.js?v=1798482213';
+import { joinRoom, canPair, makeCode } from './net.js?v=1798482213';
+import { tiltReader } from './tilt.js?v=1798482213';
+import { makeQuirks } from './quirks.js?v=1798482213';
+import { makeRace, RACERS, sumoRows, shrinkRaft, GRAB_ROWS, GRAB_TIME } from './race.js?v=1798482213';
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -383,10 +383,22 @@ function humanSeats() {
   return out;
 }
 const SUMO_R = 5, SHRINK_EVERY = 9;
+const partyFocus = new THREE.Vector3(); let partyH = 14;
+// the sumo raft is drawn as a round wooden disc with a rope rim (the tiles stay for the physics)
+function raftDisc() {
+  const fl = boxes[0]; if (fl) fl.visible = false;
+  const m = (tray.W - 1) / 2 * T, rad = (tray.sumoR + 0.5) * T;
+  const top = mat({ color: PALETTE.plank });
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad * 0.97, 0.6, 48), [mat({ color: PALETTE.plankDark }), top, mat({ color: PALETTE.plankDark })]);
+  disc.position.set(m, -0.3, m); disc.receiveShadow = true; trayG.add(disc);
+  const rope = new THREE.Mesh(new THREE.TorusGeometry(rad, 0.12, 8, 64), mat({ color: PALETTE.sand }));
+  rope.rotation.x = Math.PI / 2; rope.position.set(m, 0.02, m); trayG.add(rope);
+  if (!window.__OCTOPI_RENDERER__) floorTexture('planks.jpg', tex => { const t2 = tex.clone(); t2.needsUpdate = true; t2.wrapS = t2.wrapT = THREE.RepeatWrapping; t2.repeat.set(tray.sumoR, tray.sumoR); top.map = t2; top.needsUpdate = true; });
+}
 function startSumo() {
   state.race = true; state.sumo = true; state.grab = false; state.li = 0;
   tray = buildTray({ name: 'Sumo raft', time: 180, rows: sumoRows(SUMO_R) }); tray.checkpointAt = null; tray.sumoR = SUMO_R;
-  ball = newBall(tray); buildMeshes(1); // wooden raft look
+  ball = newBall(tray); buildMeshes(1); raftDisc(); // wooden raft look
   ballG.visible = pod.visible = false;
   race.start(tray, humanSeats(), 'sumo');
   state.mode = 'ready'; state.readyT = 3; state.countShown = 0; state.shrinkT = SHRINK_EVERY; state.warned = false;
@@ -430,7 +442,7 @@ function raceFrame(dt) {
     if (state.readyT <= 0) { state.mode = 'play'; flash('Go!'); sfx.check(); }
   }
   if (state.mode === 'play' && !joinedIJKL && ['KeyI', 'KeyJ', 'KeyK', 'KeyL'].some(c => keys.has(c))) {
-    joinedIJKL = true; const p = race.players[1]; if (!p.done) { p.human = true; flash('Player 2 joined on I J K L'); }
+    joinedIJKL = true; const p = race.players[1]; if (!p.done) { p.human = true; p.tag.userData.set('P2'); flash('Player 2 joined on I J K L'); }
   }
   const evs = race.update(dt, state.mode === 'play', stickFor);
   for (const e of evs) {
@@ -445,7 +457,7 @@ function raceFrame(dt) {
   if (state.sumo && state.mode === 'play' && tray.sumoR > 1) { // the raft shrinks ring by ring
     state.shrinkT -= dt;
     if (state.shrinkT < 2 && !state.warned) { state.warned = true; flash('The raft is shrinking!'); sfx.tick(); }
-    if (state.shrinkT <= 0) { state.shrinkT = SHRINK_EVERY; state.warned = false; if (shrinkRaft(tray, tray.sumoR - 1)) { buildMeshes(1); sfx.post(); } }
+    if (state.shrinkT <= 0) { state.shrinkT = SHRINK_EVERY; state.warned = false; if (shrinkRaft(tray, tray.sumoR - 1)) { buildMeshes(1); raftDisc(); sfx.post(); } }
   }
   if (state.mode === 'play' && race.over) endRace();
   // the tray stays flat; the camera looks over the whole thing
@@ -454,8 +466,17 @@ function raceFrame(dt) {
   inner.position.set(-c.x, 0, -c.z); town.position.set(-c.x, 0, -c.z);
   ambient(dt, state.mode === 'play');
   const fov = baseFov(); if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
-  v3.set(0, c.size * 0.62 + 4, c.size * 0.5 + 3); camPos.lerp(v3, Math.min(1, dt * 3));
-  camera.position.copy(camPos); camera.up.set(0, 1, 0); camLook.set(0, 0, 1); camera.lookAt(camLook);
+  // the camera follows the octopi still in play: close when they bunch up, wider when they spread out
+  const live = race.players.filter(p => !p.done);
+  const pts = live.length ? live : race.players;
+  v3.set(0, 0, 0); for (const p of pts) v3.add(new THREE.Vector3(p.ball.p.x - c.x, 0, p.ball.p.z - c.z)); v3.divideScalar(pts.length);
+  let spread = 0; for (const p of pts) spread = Math.max(spread, Math.hypot(p.ball.p.x - c.x - v3.x, p.ball.p.z - c.z - v3.z));
+  if (state.mode !== 'play') v3.set(0, 0, 0), spread = c.size * 0.45;
+  partyFocus.lerp(v3, Math.min(1, dt * 2.5));
+  const h = clamp(spread * 1.2 + 6.5, 8, c.size * 0.62 + 4);
+  partyH += (h - partyH) * Math.min(1, dt * 2);
+  camPos.set(partyFocus.x, partyH, partyFocus.z + partyH * 0.78);
+  camera.position.copy(camPos); camera.up.set(0, 1, 0); camLook.set(partyFocus.x, 0, partyFocus.z + 0.5); camera.lookAt(camLook);
   $('fp').hidden = true;
   $('src').textContent = 'Race';
   $('hTime').textContent = Math.floor(race.time); $('hTime').classList.remove('low');

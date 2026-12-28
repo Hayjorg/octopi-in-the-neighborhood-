@@ -1,9 +1,9 @@
 // Race mode: up to 4 octopi on one tray, each with its own tilt. Empty seats go to neighbor bots.
 // Uses the same physics as solo (one step per ball), so it never changes how the ball handles.
 import * as THREE from '../vendor/three.module.min.js';
-import { T, R, newBall, step, tiltFromStick, tilePath, autopilot } from './physics.js?v=1798482143';
-import { makeSquidge } from './squidge.js?v=1798482143';
-import { PALETTE } from './look.js?v=1798482143';
+import { T, R, newBall, step, tiltFromStick, tilePath, autopilot } from './physics.js?v=1798482213';
+import { makeSquidge } from './squidge.js?v=1798482213';
+import { PALETTE } from './look.js?v=1798482213';
 
 export const RACERS = [
   { name: 'Squidge', color: PALETTE.coral },
@@ -12,6 +12,24 @@ export const RACERS = [
   { name: 'Grape', color: PALETTE.grape },
 ];
 const DT = 1 / 120;
+
+// a floating label over each octopus, so everyone can find themselves on a big screen
+function nameTag(color) {
+  let cv = null, ctx = null;
+  try { cv = document.createElement('canvas'); cv.width = 256; cv.height = 96; ctx = cv.getContext('2d'); } catch (e) {}
+  const tex = ctx ? new THREE.CanvasTexture(cv) : null;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false }));
+  sp.scale.set(1.6, 0.6, 1); sp.renderOrder = 12;
+  sp.userData.set = text => {
+    if (!ctx) return;
+    ctx.clearRect(0, 0, 256, 96);
+    ctx.fillStyle = '#' + color.toString(16).padStart(6, '0'); ctx.strokeStyle = '#063b4c'; ctx.lineWidth = 8;
+    ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(8, 8, 240, 80, 36); else ctx.rect(8, 8, 240, 80); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#063b4c'; ctx.font = 'bold 48px "Baloo 2", system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(text, 128, 50, 220); tex.needsUpdate = true;
+  };
+  return sp;
+}
 
 // Sumo raft: a round raft of tiles that shrinks ring by ring. No goal: last octopus aboard wins.
 export function sumoRows(radius = 5) {
@@ -87,8 +105,8 @@ export function makeRace({ inner }) {
     const ballG = new THREE.Group(); const glass = new THREE.Mesh(glassGeo, glassMat); glass.castShadow = true; ballG.add(glass);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(R * 0.995, 0.02, 6, 40), new THREE.MeshBasicMaterial({ color: r.color })); ballG.add(ring);
     const sq = makeSquidge(r.color), pod = new THREE.Group(); pod.add(sq.group);
-    group.add(ballG, pod);
-    return { i, ...r, ballG, pod, sq, ball: null, cp: null, done: false, place: 0, pearls: 0, human: false, bot: {}, botSpeed: 1, lastV: new THREE.Vector3() };
+    const tag = nameTag(r.color); group.add(ballG, pod, tag);
+    return { i, ...r, ballG, pod, sq, tag, ball: null, cp: null, done: false, place: 0, pearls: 0, human: false, bot: {}, botSpeed: 1, lastV: new THREE.Vector3() };
   });
   let tray = null, path = [], t = 0, places = 0, firstHome = 0, mode = 'race', alive = 0;
   const v = new THREE.Vector3(), q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
@@ -101,7 +119,7 @@ export function makeRace({ inner }) {
       if (mode === 'grab') { p.ball.p.x = s.x + (i - 1.5) * 1.2; p.ball.p.z = s.z; }
       else if (mode === 'sumo') { const a = i * Math.PI / 2 + Math.PI / 4, r = (tray.sumoR - 1.2) * T; p.ball.p.x = s.x + Math.cos(a) * r; p.ball.p.z = s.z + Math.sin(a) * r; }
       else { p.ball.p.x = s.x + (i % 2 ? 0.6 : -0.6); p.ball.p.z = s.z + (i < 2 ? -0.5 : 0.6); } // a little starting grid
-      p.out = false;
+      p.out = false; p.tag.userData.set(p.human ? `P${i + 1}` : p.name); p.tag.visible = true;
       p.done = false; p.place = 0; p.pearls = 0; p.human = humans.includes(i);
       p.bot = {}; p.botSpeed = 0.7 + Math.random() * 0.35; p.ballG.visible = p.pod.visible = true;
     });
@@ -163,7 +181,8 @@ export function makeRace({ inner }) {
       p.pod.quaternion.setFromAxisAngle(UP, Math.PI); // face the camera
       v.set(b.v.x, 0, b.v.z).applyAxisAngle(UP, -Math.PI);
       p.sq.update(dt, v, b.hit, false);
-      if (p.done) { p.ballG.visible = false; p.pod.visible = false; }
+      p.tag.position.set(b.p.x, b.p.y + 1.15, b.p.z);
+      if (p.done) { p.ballG.visible = false; p.pod.visible = false; p.tag.visible = false; }
     }
     return ev;
   }
