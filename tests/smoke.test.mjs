@@ -72,6 +72,8 @@ G.go(); for (let i = 0; i < 10; i++) G.frame(1 / 60); ok(G.state.sumo && G.state
 // pearl grab: bots chase pearls for 60 seconds; pearls keep coming back
 G.startGrab(); let gf = 0;
 while (G.state.mode !== 'raceDone' && gf++ < 60 * 70) { G.onPad({ k: 'pad', id: G.phoneOrder[0], x: 0, y: 0, vw: 0, go: 0, ht: 1, bb: 1 }); G.frame(1 / 60); }
+const board = w.document.querySelector('#pText .board');
+ok(!!board && /after 3 rounds/.test(board.textContent) && board.querySelectorAll('.brow').length === 4, 'scoreboard shows 4 rows after 3 party rounds');
 const gres = G.race.results(), total = gres.reduce((a, p) => a + p.pearls, 0);
 ok(G.state.mode === 'raceDone' && total > G.tray.pearls.length && gres[0].pearls >= gres[3].pearls, `pearl grab ended at ${G.race.time.toFixed(0)} s with ${total} pearls grabbed (winner ${gres[0].name}, ${gres[0].pearls})`);
 G.go(); for (let i = 0; i < 10; i++) G.frame(1 / 60); ok(G.state.grab, 'Grab again restarts');

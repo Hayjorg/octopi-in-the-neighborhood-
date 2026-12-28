@@ -1,15 +1,15 @@
 // Octopi in the Neighborhood: the big-screen game. Tilt the tray, roll Squidge home.
 import * as THREE from '../vendor/three.module.min.js';
-import { mat, PALETTE } from './look.js?v=1798488998';
-import { LEVELS } from './levels.js?v=1798488998';
-import { T, R, buildTray, newBall, step, tiltFromStick } from './physics.js?v=1798488998';
-import { makeSquidge } from './squidge.js?v=1798488998';
-import { joinRoom, canPair, makeCode } from './net.js?v=1798488998';
-import { tiltReader } from './tilt.js?v=1798488998';
-import { makeJuice } from './juice.js?v=1798488998';
-import { makeQuirks } from './quirks.js?v=1798488998';
-import { makeSound } from './sound.js?v=1798488998';
-import { makeRace, RACERS, sumoRows, shrinkRaft, GRAB_ROWS, GRAB_TIME } from './race.js?v=1798488998';
+import { mat, PALETTE } from './look.js?v=1798489045';
+import { LEVELS } from './levels.js?v=1798489045';
+import { T, R, buildTray, newBall, step, tiltFromStick } from './physics.js?v=1798489045';
+import { makeSquidge } from './squidge.js?v=1798489045';
+import { joinRoom, canPair, makeCode } from './net.js?v=1798489045';
+import { tiltReader } from './tilt.js?v=1798489045';
+import { makeJuice } from './juice.js?v=1798489045';
+import { makeQuirks } from './quirks.js?v=1798489045';
+import { makeSound } from './sound.js?v=1798489045';
+import { makeRace, RACERS, sumoRows, shrinkRaft, GRAB_ROWS, GRAB_TIME } from './race.js?v=1798489045';
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -413,19 +413,38 @@ function startRace(i) {
   state.mode = 'ready'; state.readyT = 3; state.countShown = 0;
   hidePanel(); flash(`Race: ${LEVELS[i].name}`); hud();
 }
+// a running scoreboard across party rounds: 3 points for 1st, 2 for 2nd, 1 for 3rd, kept until the page reloads
+const tally = RACERS.map(() => 0); let rounds = 0;
+const hex = c => '#' + c.toString(16).padStart(6, '0');
+const who = p => p.human ? 'player ' + (p.i + 1) : 'neighbor';
+function scoreRound(res) { res.forEach((p, n) => { tally[p.i] += [3, 2, 1][n] || 0; }); rounds++; }
+function boardHtml() {
+  const max = Math.max(1, ...tally);
+  const rows = race.players.slice().sort((a, b) => tally[b.i] - tally[a.i]).map(p =>
+    `<div class="brow"><b style="color:${hex(p.color)}">${p.name}</b><span class="bar"><i style="width:${Math.round(tally[p.i] / max * 100)}%;background:${hex(p.color)}"></i></span><em>${tally[p.i]}</em></div>`).join('');
+  return `<div class="board"><div class="bh">Scores after ${rounds} round${rounds === 1 ? '' : 's'} <button class="link" id="clearScores">Clear</button></div>${rows}</div>`;
+}
 function endRace() {
   state.mode = 'raceDone';
-  const list = race.results().map((p, n) => `<li><b style="color:#${p.color.toString(16).padStart(6, '0')}">${p.place ? n + 1 + '. ' : '— '}${p.name}</b> ${p.human ? '(player ' + (p.i + 1) + ')' : '(neighbor)'}${p.place ? '' : ', still rolling'} · ${p.pearls} pearls</li>`).join('');
+  const res = race.results();
   race.crown();
-  const win = race.results()[0];
+  const win = res[0];
   if (win && win.ball) juice.confetti(win.ball.p.x, 0.5, win.ball.p.z);
   sound.duck(); sfx.goal(); quirks.event('clear'); buzz(250);
-  const sumoList = race.results().map((p, n) => `<li><b style="color:#${p.color.toString(16).padStart(6, '0')}">${n + 1}. ${p.name}</b> ${p.human ? '(player ' + (p.i + 1) + ')' : '(neighbor)'}${p.out ? '' : ', still aboard'}</li>`).join('');
-  const grabList = race.results().map((p, n) => `<li><b style="color:#${p.color.toString(16).padStart(6, '0')}">${n + 1}. ${p.name}</b> ${p.human ? '(player ' + (p.i + 1) + ')' : '(neighbor)'} · ${p.pearls} pearls</li>`).join('');
-  if (state.grab) showPanel(win.human ? `${win.name} grabbed the most pearls!` : `${win.name} the neighbor grabbed the most`, `<ol class="res">${grabList}</ol>`, 'Grab again');
-  else if (state.sumo) showPanel(win.human ? `${win.name} rules the raft!` : `${win.name} the neighbor rules the raft`, `<ol class="res">${sumoList}</ol>`, 'Sumo again');
-  else showPanel(win.human ? `${win.name} wins!` : `${win.name} the neighbor wins`, `<ol class="res">${list}</ol>`, 'Next race tray');
+  scoreRound(res);
+  const line = (p, n) => {
+    const medal = ['🥇', '🥈', '🥉'][n] || '';
+    const extra = state.sumo ? (p.out ? '' : ', still aboard') : state.grab ? ` · ${p.pearls} pearls` : `${p.place ? '' : ', still rolling'} · ${p.pearls} pearls`;
+    return `<li><span class="medal">${medal}</span><b style="color:${hex(p.color)}">${n + 1}. ${p.name}</b> (${who(p)})${extra}</li>`;
+  };
+  const list = `<ol class="res">${res.map(line).join('')}</ol>` + boardHtml();
+  if (state.grab) showPanel(win.human ? `${win.name} grabbed the most pearls!` : `${win.name} the neighbor grabbed the most`, list, 'Grab again');
+  else if (state.sumo) showPanel(win.human ? `${win.name} rules the raft!` : `${win.name} the neighbor rules the raft`, list, 'Sumo again');
+  else showPanel(win.human ? `${win.name} wins!` : `${win.name} the neighbor wins`, list, 'Next race tray');
 }
+$('pText').addEventListener('click', e => {
+  if (e.target && e.target.id === 'clearScores') { tally.fill(0); rounds = 0; sfx.click(); const b = $('pText').querySelector('.board'); if (b) b.remove(); }
+});
 function raceFrame(dt) {
   if (state.mode === 'ready') {
     state.readyT -= dt;
