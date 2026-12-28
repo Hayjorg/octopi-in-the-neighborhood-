@@ -49,6 +49,8 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--coral)}
       <button class="quiet" id="go">Play / next</button>
       <button class="quiet" id="view">Switch view</button>
       <button class="quiet" id="stickBtn">Use thumb stick</button>
+      <button class="quiet" id="hat">Swap hat</button>
+      <button class="quiet" id="blub">Blub!</button>
     </div>
     <div class="card" style="margin-top:10px;display:grid;gap:8px">
       <label for="sens">Tilt needed for full roll <input id="sens" type="range" min="10" max="40" step="1"><span id="sensOut"></span></label>
@@ -74,7 +76,7 @@ import { tiltReader } from './js/tilt.js';
   $('fy').onchange = e => { tilt.flipY = e.target.checked; saveTilt(); };
   const fromHash = (location.hash.slice(1) || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
   $('code').value = fromHash || store.get('code', '');
-  let room = null, vw = 0, go = 0, stick = null, useStick = false, lastTv = 0, rtt = 0, code = '';
+  let room = null, vw = 0, go = 0, ht = 0, bb = 0, stick = null, useStick = false, lastTv = 0, rtt = 0, code = '';
   const vib = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} };
 
   $('join').onclick = async () => {
@@ -101,6 +103,8 @@ import { tiltReader } from './js/tilt.js';
   $('rec').onclick = () => { tilt.recenter(); vib(15); };
   $('view').onclick = () => { vw++; vib(15); };
   $('go').onclick = () => { go++; vib(15); };
+  $('hat').onclick = () => { ht++; vib(15); };
+  $('blub').onclick = () => { bb++; vib([20, 40, 60]); };
   $('stickBtn').onclick = async () => {
     if (useStick) { const ok = await tilt.start(); if (!ok) return; useStick = false; } else useStick = true;
     $('stickBtn').textContent = useStick ? 'Use tilt' : 'Use thumb stick';
@@ -118,7 +122,7 @@ import { tiltReader } from './js/tilt.js';
     const s = useStick ? (stick ? { x: stick.x, y: stick.y } : { x: 0, y: 0 }) : tilt.read();
     const r = pad.getBoundingClientRect(), k = Math.min(r.width, r.height) * 0.35;
     dot.style.transform = `translate(${s.x * k}px, ${-s.y * k}px)`;
-    if (room && t - lastSend > 33) { lastSend = t; room.send({ k: 'pad', id, x: +s.x.toFixed(3), y: +s.y.toFixed(3), vw, go }); }
+    if (room && t - lastSend > 33) { lastSend = t; room.send({ k: 'pad', id, x: +s.x.toFixed(3), y: +s.y.toFixed(3), vw, go, ht, bb }); }
     const live = t - lastTv < 2500;
     if (room) {
       $('status').textContent = !room.up ? 'Connecting…' : live ? 'Connected to the big screen' : `Waiting for the big screen with code ${code}`;
