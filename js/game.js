@@ -7,7 +7,7 @@ import { makeSquidge } from './squidge.js';
 import { joinRoom, canPair, makeCode } from './net.js';
 import { tiltReader } from './tilt.js';
 import { makeQuirks } from './quirks.js';
-import { makeRace, RACERS } from './race.js';
+import { makeRace, RACERS, sumoRows, shrinkRaft } from './race.js';
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -147,6 +147,7 @@ function buildMeshes(li) {
     const flag = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.16, 0.08), mat({ color: 0xff595e }));
     flag.position.set(cp.x + 0.98, 0.84, cp.z + 0.1); trayG.add(flag); cp.flag = flag;
   }
+  clam = null;
   if (tray.goal) { // the open clam: Squidge's front door
     clam = new THREE.Group(); clam.position.set(tray.goal.x, 0, tray.goal.z); trayG.add(clam);
     const shellMat = mat({ color: 0xffc8dd, roughness: 0.5, side: THREE.DoubleSide });
@@ -285,7 +286,7 @@ const camPos = new THREE.Vector3(0, 4, 7), camLook = new THREE.Vector3();
 const DT = 1 / 120;
 
 function startLevel(i) {
-  if (state.race) { state.race = false; race.stop(); ballG.visible = pod.visible = true; }
+  if (state.race) { state.race = false; state.sumo = false; race.stop(); ballG.visible = pod.visible = true; }
   state.li = i; tray = buildTray(LEVELS[i]); tray.checkpointAt = null; ball = newBall(tray);
   buildMeshes(i);
   state.timeLeft = tray.time; state.pearls = 0; state.mode = 'ready'; state.readyT = 1.4;
@@ -307,7 +308,7 @@ function go() {
   if (state.mode === 'title' || state.mode === 'finish') { state.total = 0; startLevel(state.mode === 'title' ? (state.li || 0) : 0); }
   else if (state.mode === 'clear') { if (state.li + 1 < LEVELS.length) startLevel(state.li + 1); else finish(); }
   else if (state.mode === 'timeup') startLevel(state.li);
-  else if (state.mode === 'raceDone') startRace((state.li + 1) % LEVELS.length);
+  else if (state.mode === 'raceDone') { if (state.sumo) startSumo(); else startRace((state.li + 1) % LEVELS.length); }
 }
 function finish() {
   state.mode = 'finish';
@@ -322,7 +323,7 @@ function clearLevel() {
   const last = state.li + 1 >= LEVELS.length;
   showPanel(`${tray.name} cleared`, `${Math.ceil(state.timeLeft)} seconds left and ${state.pearls} of ${tray.pearls.length} pearls: <b>${pts}</b> points. Total ${state.total}.`, last ? 'See total' : 'Next tray');
 }
-function showPanel(title, text, btn) { $('pTitle').textContent = title; $('pText').innerHTML = text; $('go').textContent = btn; $('panel').hidden = false; const t = state.mode === 'title'; $('menuBtn').hidden = t; $('raceBtn').hidden = !(t || state.mode === 'raceDone'); $('raceBtn').textContent = t ? 'Race (up to 4 players)' : 'Race this tray again'; $('phoneCard').hidden = !t || tiltOK; $('pairBox').hidden = !t; $('how').hidden = !t; $('tiltRow').hidden = !t || !tiltOK; }
+function showPanel(title, text, btn) { $('pTitle').textContent = title; $('pText').innerHTML = text; $('go').textContent = btn; $('panel').hidden = false; const t = state.mode === 'title'; $('menuBtn').hidden = t; $('raceBtn').hidden = !(t || state.mode === 'raceDone'); $('raceBtn').textContent = t ? 'Race (up to 4 players)' : state.sumo ? 'Race instead' : 'Race this tray again'; $('sumoBtn').hidden = !t; $('phoneCard').hidden = !t || tiltOK; $('pairBox').hidden = !t; $('how').hidden = !t; $('tiltRow').hidden = !t || !tiltOK; }
 function hidePanel() { $('panel').hidden = true; $('phoneCard').hidden = true; }
 let flashT = 0;
 function flash(msg) { $('flash').textContent = msg; $('flash').classList.add('on'); flashT = 2.2; }
@@ -377,7 +378,18 @@ function humanSeats() {
   }
   return out;
 }
+const SUMO_R = 5, SHRINK_EVERY = 9;
+function startSumo() {
+  state.race = true; state.sumo = true; state.li = 0;
+  tray = buildTray({ name: 'Sumo raft', time: 180, rows: sumoRows(SUMO_R) }); tray.checkpointAt = null; tray.sumoR = SUMO_R;
+  ball = newBall(tray); buildMeshes(1); // wooden raft look
+  ballG.visible = pod.visible = false;
+  race.start(tray, humanSeats(), 'sumo');
+  state.mode = 'ready'; state.readyT = 3; state.countShown = 0; state.shrinkT = SHRINK_EVERY; state.warned = false;
+  hidePanel(); flash('Sumo raft: last octopus aboard wins'); hud();
+}
 function startRace(i) {
+  state.sumo = false;
   state.race = true; state.li = i; tray = buildTray(LEVELS[i]); tray.checkpointAt = null; ball = newBall(tray);
   buildMeshes(i);
   ballG.visible = pod.visible = false;
@@ -388,9 +400,12 @@ function startRace(i) {
 function endRace() {
   state.mode = 'raceDone';
   const list = race.results().map((p, n) => `<li><b style="color:#${p.color.toString(16).padStart(6, '0')}">${p.place ? n + 1 + '. ' : '— '}${p.name}</b> ${p.human ? '(player ' + (p.i + 1) + ')' : '(neighbor)'}${p.place ? '' : ', still rolling'} · ${p.pearls} pearls</li>`).join('');
+  race.crown();
   const win = race.results()[0];
   sfx.goal(); quirks.event('clear'); buzz(250);
-  showPanel(win.human ? `${win.name} wins!` : `${win.name} the neighbor wins`, `<ol class="res">${list}</ol>`, 'Next race tray');
+  const sumoList = race.results().map((p, n) => `<li><b style="color:#${p.color.toString(16).padStart(6, '0')}">${n + 1}. ${p.name}</b> ${p.human ? '(player ' + (p.i + 1) + ')' : '(neighbor)'}${p.out ? '' : ', still aboard'}</li>`).join('');
+  if (state.sumo) showPanel(win.human ? `${win.name} rules the raft!` : `${win.name} the neighbor rules the raft`, `<ol class="res">${sumoList}</ol>`, 'Sumo again');
+  else showPanel(win.human ? `${win.name} wins!` : `${win.name} the neighbor wins`, `<ol class="res">${list}</ol>`, 'Next race tray');
 }
 function raceFrame(dt) {
   if (state.mode === 'ready') {
@@ -410,6 +425,12 @@ function raceFrame(dt) {
     else if (e.k === 'clonk') { sfx.post(); if (e.humans) buzz(40); }
     else if (e.k === 'fall') { if (e.p.human) { sfx.fall(); quirks.event('fall'); } }
     else if (e.k === 'home') { sfx.goal(); flash(`${e.p.name} is home! Place ${e.p.place}`); }
+    else if (e.k === 'out') { sfx.fall(); flash(`${e.p.name} fell off the raft!`); quirks.event('fall'); if (e.p.human) buzz(250); }
+  }
+  if (state.sumo && state.mode === 'play' && tray.sumoR > 1) { // the raft shrinks ring by ring
+    state.shrinkT -= dt;
+    if (state.shrinkT < 2 && !state.warned) { state.warned = true; flash('The raft is shrinking!'); sfx.tick(); }
+    if (state.shrinkT <= 0) { state.shrinkT = SHRINK_EVERY; state.warned = false; if (shrinkRaft(tray, tray.sumoR - 1)) { buildMeshes(1); sfx.post(); } }
   }
   if (state.mode === 'play' && race.over) endRace();
   // the tray stays flat; the camera looks over the whole thing
@@ -423,12 +444,12 @@ function raceFrame(dt) {
   $('fp').hidden = true;
   $('src').textContent = 'Race';
   $('hTime').textContent = Math.floor(race.time); $('hTime').classList.remove('low');
-  $('hTray').textContent = `Race: ${tray.name}`;
+  $('hTray').textContent = state.sumo ? `Sumo raft: ${race.players.filter(p => !p.done).length} aboard` : `Race: ${tray.name}`;
   const me = race.players[0]; $('hPearls').textContent = `${me.pearls}`;
   renderer.render(scene, camera);
 }
 function toTitle() {
-  state.race = false; race.stop(); ballG.visible = pod.visible = true;
+  state.race = false; state.sumo = false; race.stop(); ballG.visible = pod.visible = true;
   state.mode = 'title'; tray = buildTray(LEVELS[state.li]); ball = newBall(tray); buildMeshes(state.li);
   anchor.set(ball.p.x, ball.p.y, ball.p.z);
   showPanel('Octopi in the Neighborhood', 'Squidge the octopus is rolling home in a glass ball. Tilt the tray to reach the open clam before time runs out, and grab pearls on the way.', 'Play');
@@ -546,7 +567,8 @@ $('blubBtn').addEventListener('click', blub);
 $('setBtn').addEventListener('click', () => { $('settings').hidden = !$('settings').hidden; });
 $('setClose').addEventListener('click', () => { $('settings').hidden = true; });
 $('go').addEventListener('click', go);
-$('raceBtn').addEventListener('click', () => { audio(); startRace(state.mode === 'title' ? 0 : state.li); });
+$('raceBtn').addEventListener('click', () => { audio(); if (state.sumo && state.mode !== 'title') startSumo(); else startRace(state.mode === 'title' ? 0 : state.li); });
+$('sumoBtn').addEventListener('click', () => { audio(); startSumo(); });
 $('menuBtn').addEventListener('click', toTitle);
 $('phoneBtn').addEventListener('click', () => { $('phoneCard').hidden = !$('phoneCard').hidden; });
 $('phoneClose').addEventListener('click', () => { $('phoneCard').hidden = true; });
@@ -578,4 +600,4 @@ function boot(data) {
 }
 window.claude?.hot?.snapshot?.(() => ({ li: state.li }));
 if (window.claude?.hot?.ready) window.claude.hot.ready(boot); else boot(window.claude?.hot?.data ?? {});
-window.__octopi = { race, startRace, toTitle, phoneOrder, quirks, blub, frame, state, go, get yaw() { return camYaw; }, get ball() { return ball; }, get tray() { return tray; }, keys, settings, toggleView, phones, onPad };
+window.__octopi = { race, startRace, startSumo, toTitle, phoneOrder, quirks, blub, frame, state, go, get yaw() { return camYaw; }, get ball() { return ball; }, get tray() { return tray; }, keys, settings, toggleView, phones, onPad };
