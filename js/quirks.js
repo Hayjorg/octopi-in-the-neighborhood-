@@ -1,6 +1,6 @@
 // Quirky extras: hats, the ink "blub", and neighbors who chat and cheer. All made in code.
 import * as THREE from '../vendor/three.module.min.js';
-import { mat, PALETTE } from './look.js?v=1798497333';
+import { mat, PALETTE } from './look.js?v=1798518226';
 
 const std = (color, extra = {}) => mat(Object.assign({ color, roughness: 0.6 }, extra));
 
