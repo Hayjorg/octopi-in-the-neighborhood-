@@ -1,16 +1,16 @@
 // Octopi in the Neighborhood: the big-screen game. Tilt the tray, roll Squidge home.
 import * as THREE from '../vendor/three.module.min.js';
-import { mat, PALETTE } from './look.js?v=1798518924';
-import { LEVELS } from './levels.js?v=1798518924';
-import { T, R, buildTray, newBall, step, tiltFromStick } from './physics.js?v=1798518924';
-import { makeSquidge } from './squidge.js?v=1798518924';
-import { joinRoom, canPair, makeCode } from './net.js?v=1798518924';
-import { tiltReader, lockScreen } from './tilt.js?v=1798518924';
-import { makeJuice } from './juice.js?v=1798518924';
-import { makeQuirks, HATS, HAT_PRICE } from './quirks.js?v=1798518924';
-import { findPads, applyPads, padMeshes, animatePads, findCrabs, moveCrabs, crabHit, crabMeshes, animateCrabs } from './pads.js?v=1798518924';
-import { makeSound } from './sound.js?v=1798518924';
-import { makeRace, RACERS, sumoRows, shrinkRaft, GRAB_ROWS, GRAB_TIME } from './race.js?v=1798518924';
+import { mat, PALETTE } from './look.js?v=1798518973';
+import { LEVELS } from './levels.js?v=1798518973';
+import { T, R, buildTray, newBall, step, tiltFromStick } from './physics.js?v=1798518973';
+import { makeSquidge } from './squidge.js?v=1798518973';
+import { joinRoom, canPair, makeCode } from './net.js?v=1798518973';
+import { tiltReader, lockScreen } from './tilt.js?v=1798518973';
+import { makeJuice } from './juice.js?v=1798518973';
+import { makeQuirks, HATS, HAT_PRICE } from './quirks.js?v=1798518973';
+import { findPads, applyPads, padMeshes, animatePads, findCrabs, moveCrabs, crabHit, crabMeshes, animateCrabs } from './pads.js?v=1798518973';
+import { makeSound } from './sound.js?v=1798518973';
+import { makeRace, RACERS, sumoRows, shrinkRaft, GRAB_ROWS, GRAB_TIME } from './race.js?v=1798518973';
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -503,6 +503,7 @@ function raftDisc() {
   if (!window.__OCTOPI_RENDERER__) floorTexture('planks.jpg', tex => { const t2 = tex.clone(); t2.needsUpdate = true; t2.wrapS = t2.wrapT = THREE.RepeatWrapping; t2.repeat.set(tray.sumoR, tray.sumoR); top.map = t2; top.needsUpdate = true; });
 }
 function startSumo() {
+  resetStats();
   sound.mood('party');
   state.race = true; state.sumo = true; state.grab = false; state.li = 0;
   tray = buildTray({ name: 'Sumo raft', time: 180, rows: sumoRows(SUMO_R) }); tray.checkpointAt = null; tray.sumoR = SUMO_R;
@@ -513,6 +514,7 @@ function startSumo() {
   hidePanel(); flash('Sumo raft: last octopus aboard wins'); hud();
 }
 function startGrab() {
+  resetStats();
   sound.mood('party');
   state.race = true; state.sumo = false; state.grab = true; state.li = 0;
   tray = buildTray({ name: 'Pearl grab', time: GRAB_TIME, rows: GRAB_ROWS }); tray.checkpointAt = null;
@@ -523,6 +525,7 @@ function startGrab() {
   hidePanel(); flash('Pearl grab: most pearls in 60 seconds wins'); hud();
 }
 function startRace(i) {
+  resetStats();
   sound.mood('party');
   state.sumo = false; state.grab = false;
   state.race = true; state.li = i; tray = buildTray(LEVELS[i]); tray.checkpointAt = null; ball = newBall(tray);
@@ -543,6 +546,25 @@ function boardHtml() {
     `<div class="brow"><b style="color:${hex(p.color)}">${p.name}</b><span class="bar"><i style="width:${Math.round(tally[p.i] / max * 100)}%;background:${hex(p.color)}"></i></span><em>${tally[p.i]}</em></div>`).join('');
   return `<div class="board"><div class="bh">Scores after ${rounds} round${rounds === 1 ? '' : 's'} <button class="link" id="clearScores">Clear</button></div>${rows}</div>`;
 }
+// round awards: count the silly moments each round, then hand out a couple of titles at the end
+let roundStats = [];
+const resetStats = () => { roundStats = RACERS.map(() => ({ pinch: 0, fall: 0, clonk: 0, boost: 0, spring: 0 })); };
+resetStats();
+function tally2(e) {
+  const add = (p, k) => { if (p && roundStats[p.i]) roundStats[p.i][k]++; };
+  if (e.k === 'pinch') add(e.p, 'pinch'); else if (e.k === 'fall' || e.k === 'out') add(e.p, 'fall');
+  else if (e.k === 'boost') add(e.p, 'boost'); else if (e.k === 'spring') add(e.p, 'spring');
+  else if (e.k === 'clonk') { add(e.a, 'clonk'); add(e.b, 'clonk'); }
+}
+const AWARDS = [['clonk', 'Bumper car', 'bumps'], ['pinch', 'Crab snack', 'pinches'], ['fall', 'Frequent swimmer', 'splashes'], ['boost', 'Speed demon', 'boosts'], ['spring', 'Bouncy castle', 'hops']];
+function awardsHtml() {
+  const out = [];
+  for (const [k, title, what] of AWARDS) {
+    let best = null; race.players.forEach(p => { const n = roundStats[p.i][k]; if (n >= 2 && (!best || n > roundStats[best.i][k])) best = p; });
+    if (best) out.push(`<span><b>${title}:</b> ${best.name} (${roundStats[best.i][k]} ${what})</span>`);
+  }
+  return out.length ? `<div class="awards">${out.slice(0, 3).join('')}</div>` : '';
+}
 function endRace() {
   state.mode = 'raceDone';
   race.crown(); // places for sumo survivors and pearl grab first, then read the order
@@ -557,7 +579,7 @@ function endRace() {
     const extra = state.sumo ? (p.out ? '' : ', still aboard') : state.grab ? ` · ${p.pearls} pearls` : `${p.place ? '' : ', still rolling'} · ${p.pearls} pearls`;
     return `<li><span class="medal">${medal}</span><b style="color:${hex(p.color)}">${n + 1}. ${p.name}</b> (${who(p)})${extra}</li>`;
   };
-  const list = `<ol class="res">${res.map(line).join('')}</ol>` + boardHtml();
+  const list = `<ol class="res">${res.map(line).join('')}</ol>` + awardsHtml() + boardHtml();
   if (state.grab) showPanel(win.human ? `${win.name} grabbed the most pearls!` : `${win.name} the neighbor grabbed the most`, list, 'Grab again');
   else if (state.sumo) showPanel(win.human ? `${win.name} rules the raft!` : `${win.name} the neighbor rules the raft`, list, 'Sumo again');
   else showPanel(win.human ? `${win.name} wins!` : `${win.name} the neighbor wins`, list, 'Next race tray');
@@ -586,6 +608,7 @@ function raceFrame(dt) {
   }
   const evs = race.update(dt, state.mode === 'play', stickFor);
   for (const e of evs) {
+    tally2(e);
     if (e.k === 'pearl') { sfx.pearl(); if (e.p.human) buzz(25, e.p.i); juice.sparkle(e.p.ball.p.x, 0.45, e.p.ball.p.z); }
     else if (e.k === 'boost' || e.k === 'spring' || e.k === 'whirl' || e.k === 'clock') { if (e.p.human) padFx(e.pad, e.p.ball, e.p.i); else if (e.k === 'spring') sfx.boing(); }
     else if (e.k === 'pinch') { if (e.p.human) crabFx(e.p.ball, e.p.i); else sfx.pinch(); }
@@ -803,4 +826,4 @@ function boot(data) {
 }
 window.claude?.hot?.snapshot?.(() => ({ li: state.li }));
 if (window.claude?.hot?.ready) window.claude.hot.ready(boot); else boot(window.claude?.hot?.data ?? {});
-window.__octopi = { tvInfo, ghost, ghostMesh, showShop, bank, showPicker, LEVELS_N: LEVELS.length, togglePause, restartRound, quality, race, startRace, startSumo, startGrab, toTitle, phoneOrder, quirks, blub, frame, state, go, get yaw() { return camYaw; }, get ball() { return ball; }, get tray() { return tray; }, keys, settings, toggleView, phones, onPad };
+window.__octopi = { roundStats: () => roundStats, tvInfo, ghost, ghostMesh, showShop, bank, showPicker, LEVELS_N: LEVELS.length, togglePause, restartRound, quality, race, startRace, startSumo, startGrab, toTitle, phoneOrder, quirks, blub, frame, state, go, get yaw() { return camYaw; }, get ball() { return ball; }, get tray() { return tray; }, keys, settings, toggleView, phones, onPad };

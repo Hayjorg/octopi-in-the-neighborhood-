@@ -1,10 +1,10 @@
 // Race mode: up to 4 octopi on one tray, each with its own tilt. Empty seats go to neighbor bots.
 // Uses the same physics as solo (one step per ball), so it never changes how the ball handles.
 import * as THREE from '../vendor/three.module.min.js';
-import { T, R, newBall, step, tiltFromStick, tilePath, autopilot } from './physics.js?v=1798518924';
-import { applyPads, crabHit } from './pads.js?v=1798518924';
-import { makeSquidge } from './squidge.js?v=1798518924';
-import { PALETTE } from './look.js?v=1798518924';
+import { T, R, newBall, step, tiltFromStick, tilePath, autopilot } from './physics.js?v=1798518973';
+import { applyPads, crabHit } from './pads.js?v=1798518973';
+import { makeSquidge } from './squidge.js?v=1798518973';
+import { PALETTE } from './look.js?v=1798518973';
 
 export const RACERS = [
   { name: 'Squidge', color: PALETTE.coral },
@@ -200,7 +200,7 @@ export function makeRace({ inner }) {
             A.ball.v.x -= nx * j; A.ball.v.y -= ny * j; A.ball.v.z -= nz * j;
             B.ball.v.x += nx * j; B.ball.v.y += ny * j; B.ball.v.z += nz * j;
             A.sq.splat(0.5); B.sq.splat(0.5);
-            if (-rv > 2) ev.push({ k: 'clonk', v: -rv, humans: A.human || B.human });
+            if (-rv > 2) ev.push({ k: 'clonk', v: -rv, humans: A.human || B.human, a: A, b: B });
           }
         }
       }
