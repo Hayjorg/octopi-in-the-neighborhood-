@@ -9,7 +9,8 @@ const mod = src.match(/<script type="module">([\s\S]*?)<\/script>/)[1].replaceAl
 const html = src.replace(/<script[\s\S]*?<\/script>/g, '');
 const dom = new JSDOM(html, { url: 'https://hayjorg.github.io/test/phone.html#ABCD', pretendToBeVisual: true });
 const w = dom.window, sent = [];
-w.WebSocket = class { constructor() { this.readyState = 1; setTimeout(() => this.onopen && this.onopen(), 0); } send(s) { if (s !== 'ping') sent.push(JSON.parse(s).m); } close() {} };
+let sock = null;
+w.WebSocket = class { constructor() { sock = this; this.readyState = 1; setTimeout(() => this.onopen && this.onopen(), 0); } send(s) { if (s !== 'ping') sent.push(JSON.parse(s).m); } close() {} };
 for (const k of ['window', 'document', 'navigator', 'localStorage', 'location', 'screen', 'WebSocket', 'getComputedStyle']) {
   try { Object.defineProperty(globalThis, k, { value: w[k], configurable: true, writable: true }); } catch (e) {}
 }
@@ -31,4 +32,7 @@ ok(JSON.parse(w.localStorage.getItem('octopi.pad.tilt')).hold === 'upright', 'Up
 $('pause').click(); await new Promise(r => setTimeout(r, 60)); tick(3);
 const last = sent.filter(m => m.k === 'pad').pop();
 ok(last && last.ps === 1, 'Pause is sent to the big screen');
+// the big screen's status line shows on the phone
+sock.onmessage({ data: JSON.stringify({ t: 'octopi/v1/ABCD/tv', m: { k: 'tv', info: '4. Kelp speedway · 52 s · pearls 1/3', paused: true, seats: [] } }) });
+ok($('info').textContent.includes('Kelp speedway') && $('pause').textContent === 'Resume', 'the phone shows the big screen status and offers Resume while paused');
 process.exit(fails ? 1 : 0);

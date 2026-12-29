@@ -1,16 +1,16 @@
 // Octopi in the Neighborhood: the big-screen game. Tilt the tray, roll Squidge home.
 import * as THREE from '../vendor/three.module.min.js';
-import { mat, PALETTE } from './look.js?v=1798518430';
-import { LEVELS } from './levels.js?v=1798518430';
-import { T, R, buildTray, newBall, step, tiltFromStick } from './physics.js?v=1798518430';
-import { makeSquidge } from './squidge.js?v=1798518430';
-import { joinRoom, canPair, makeCode } from './net.js?v=1798518430';
-import { tiltReader, lockScreen } from './tilt.js?v=1798518430';
-import { makeJuice } from './juice.js?v=1798518430';
-import { makeQuirks, HATS, HAT_PRICE } from './quirks.js?v=1798518430';
-import { findPads, applyPads, padMeshes, animatePads, findCrabs, moveCrabs, crabHit, crabMeshes, animateCrabs } from './pads.js?v=1798518430';
-import { makeSound } from './sound.js?v=1798518430';
-import { makeRace, RACERS, sumoRows, shrinkRaft, GRAB_ROWS, GRAB_TIME } from './race.js?v=1798518430';
+import { mat, PALETTE } from './look.js?v=1798518470';
+import { LEVELS } from './levels.js?v=1798518470';
+import { T, R, buildTray, newBall, step, tiltFromStick } from './physics.js?v=1798518470';
+import { makeSquidge } from './squidge.js?v=1798518470';
+import { joinRoom, canPair, makeCode } from './net.js?v=1798518470';
+import { tiltReader, lockScreen } from './tilt.js?v=1798518470';
+import { makeJuice } from './juice.js?v=1798518470';
+import { makeQuirks, HATS, HAT_PRICE } from './quirks.js?v=1798518470';
+import { findPads, applyPads, padMeshes, animatePads, findCrabs, moveCrabs, crabHit, crabMeshes, animateCrabs } from './pads.js?v=1798518470';
+import { makeSound } from './sound.js?v=1798518470';
+import { makeRace, RACERS, sumoRows, shrinkRaft, GRAB_ROWS, GRAB_TIME } from './race.js?v=1798518470';
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -254,7 +254,21 @@ function setupPairing() {
   $('pUrl').textContent = phoneUrl();
   try { if (window.qrcode) { const q = window.qrcode(0, 'M'); q.addData(phoneUrl()); q.make(); $('pQR').innerHTML = q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); } } catch (e) {}
   room = joinRoom(code, 'tv', onPad, () => renderPairState());
-  setInterval(() => { if (room) room.send({ k: 'tv', mode: state.mode, lvl: state.li, seats: phoneOrder.slice(0, 4) }); renderPairState(); }, 900);
+  setInterval(() => { if (room) room.send({ k: 'tv', mode: state.mode, lvl: state.li, seats: phoneOrder.slice(0, 4), info: tvInfo(), paused: !!state.paused }); renderPairState(); }, 900);
+}
+// one short line for the phones, so players looking down at their controller know what's going on
+function tvInfo() {
+  if (state.paused) return 'Paused';
+  if (!tray) return '';
+  if (state.race) {
+    const name = state.grab ? 'Pearl grab' : state.sumo ? 'Sumo raft' : `Race: ${tray.name}`;
+    const left = state.grab ? ` · ${Math.max(0, Math.ceil(GRAB_TIME - race.time))} s left` : state.sumo ? ` · ${race.players.filter(p => !p.done).length} aboard` : '';
+    return state.mode === 'raceDone' ? `${name}: round over` : name + left;
+  }
+  if (state.mode === 'title') return 'On the title screen';
+  if (state.mode === 'picker' || state.mode === 'shop') return 'Choosing on the big screen';
+  if (state.mode === 'clear') return `${tray.name} cleared!`;
+  return `${state.li + 1}. ${tray.name} · ${Math.max(0, Math.ceil(state.timeLeft))} s · pearls ${state.pearls}/${tray.pearls.length}`;
 }
 function onPad(m) {
   if (typeof m.id !== 'string' || m.id.length > 40) return;
@@ -787,4 +801,4 @@ function boot(data) {
 }
 window.claude?.hot?.snapshot?.(() => ({ li: state.li }));
 if (window.claude?.hot?.ready) window.claude.hot.ready(boot); else boot(window.claude?.hot?.data ?? {});
-window.__octopi = { ghost, ghostMesh, showShop, bank, showPicker, LEVELS_N: LEVELS.length, togglePause, restartRound, quality, race, startRace, startSumo, startGrab, toTitle, phoneOrder, quirks, blub, frame, state, go, get yaw() { return camYaw; }, get ball() { return ball; }, get tray() { return tray; }, keys, settings, toggleView, phones, onPad };
+window.__octopi = { tvInfo, ghost, ghostMesh, showShop, bank, showPicker, LEVELS_N: LEVELS.length, togglePause, restartRound, quality, race, startRace, startSumo, startGrab, toTitle, phoneOrder, quirks, blub, frame, state, go, get yaw() { return camYaw; }, get ball() { return ball; }, get tray() { return tray; }, keys, settings, toggleView, phones, onPad };

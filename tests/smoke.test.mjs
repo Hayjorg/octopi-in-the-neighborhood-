@@ -34,6 +34,7 @@ G.blub(); for (let i = 0; i < 30; i++) G.frame(1 / 60);
 G.onPad({ k: 'pad', id: 'hatphone', x: 0, y: 0, vw: 0, go: 0, ht: 0, bb: 0 }); G.onPad({ k: 'pad', id: 'hatphone', x: 0, y: 0, vw: 0, go: 0, ht: 1, bb: 1 });
 for (let i = 0; i < 120; i++) G.frame(1 / 60);
 ok(true, 'ink blub and phone hat/blub buttons run');
+ok(/Coral cul-de-sac · \d+ s · pearls/.test(G.tvInfo()), 'phones get a status line: ' + G.tvInfo());
 G.togglePause(true); const pz = G.ball.p.z, tl = G.state.timeLeft; G.keys.add('ArrowUp'); for (let i = 0; i < 30; i++) G.frame(1 / 60); G.keys.delete('ArrowUp');
 ok(G.state.paused && !w.document.getElementById('pause').hidden && G.ball.p.z === pz && G.state.timeLeft === tl, 'pause freezes the ball and the clock');
 G.go(); for (let i = 0; i < 5; i++) G.frame(1 / 60); ok(!G.state.paused && w.document.getElementById('pause').hidden, 'Play on the phone resumes and hides the pause card');
