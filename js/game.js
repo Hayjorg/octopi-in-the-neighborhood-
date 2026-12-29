@@ -1,16 +1,16 @@
 // Octopi in the Neighborhood: the big-screen game. Tilt the tray, roll Squidge home.
 import * as THREE from '../vendor/three.module.min.js';
-import { mat, PALETTE } from './look.js?v=1798518583';
-import { LEVELS } from './levels.js?v=1798518583';
-import { T, R, buildTray, newBall, step, tiltFromStick } from './physics.js?v=1798518583';
-import { makeSquidge } from './squidge.js?v=1798518583';
-import { joinRoom, canPair, makeCode } from './net.js?v=1798518583';
-import { tiltReader, lockScreen } from './tilt.js?v=1798518583';
-import { makeJuice } from './juice.js?v=1798518583';
-import { makeQuirks, HATS, HAT_PRICE } from './quirks.js?v=1798518583';
-import { findPads, applyPads, padMeshes, animatePads, findCrabs, moveCrabs, crabHit, crabMeshes, animateCrabs } from './pads.js?v=1798518583';
-import { makeSound } from './sound.js?v=1798518583';
-import { makeRace, RACERS, sumoRows, shrinkRaft, GRAB_ROWS, GRAB_TIME } from './race.js?v=1798518583';
+import { mat, PALETTE } from './look.js?v=1798518924';
+import { LEVELS } from './levels.js?v=1798518924';
+import { T, R, buildTray, newBall, step, tiltFromStick } from './physics.js?v=1798518924';
+import { makeSquidge } from './squidge.js?v=1798518924';
+import { joinRoom, canPair, makeCode } from './net.js?v=1798518924';
+import { tiltReader, lockScreen } from './tilt.js?v=1798518924';
+import { makeJuice } from './juice.js?v=1798518924';
+import { makeQuirks, HATS, HAT_PRICE } from './quirks.js?v=1798518924';
+import { findPads, applyPads, padMeshes, animatePads, findCrabs, moveCrabs, crabHit, crabMeshes, animateCrabs } from './pads.js?v=1798518924';
+import { makeSound } from './sound.js?v=1798518924';
+import { makeRace, RACERS, sumoRows, shrinkRaft, GRAB_ROWS, GRAB_TIME } from './race.js?v=1798518924';
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -195,6 +195,7 @@ const keys = new Set();
 addEventListener('keydown', e => {
   if (e.target && /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
   keys.add(e.code); audio();
+  if (e.repeat) return; // holding a key down doesn't repeat its button
   if (e.code === 'KeyV') toggleView();
   if (e.code === 'KeyB') blub();
   if (e.code === 'KeyH') quirks.nextHat();
