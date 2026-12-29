@@ -1,6 +1,6 @@
 // Quirky extras: hats, the ink "blub", and neighbors who chat and cheer. All made in code.
 import * as THREE from '../vendor/three.module.min.js';
-import { mat, PALETTE } from './look.js?v=1798518320';
+import { mat, PALETTE } from './look.js?v=1798518379';
 
 const std = (color, extra = {}) => mat(Object.assign({ color, roughness: 0.6 }, extra));
 
@@ -29,7 +29,25 @@ export const HATS = [
     const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.13, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2.4), std(0x3d9a5b, { side: THREE.DoubleSide })); leaf.scale.y = 0.45; leaf.position.y = 0.12; g.add(leaf);
     const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.12, 6), std(0x2d6a3e)); stem.position.y = 0.06; g.add(stem);
     return g; } },
+  { name: 'Chef hat', make: () => { const g = new THREE.Group();
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.075, 0.08, 20), std(0xffffff)); band.position.y = 0.04; g.add(band);
+    for (let i = 0; i < 4; i++) { const puff = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 10), std(0xffffff)); const a = i * Math.PI / 2; puff.position.set(Math.cos(a) * 0.04, 0.13, Math.sin(a) * 0.04); g.add(puff); }
+    return g; } },
+  { name: 'Propeller cap', make: () => { const g = new THREE.Group();
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.1, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), std(0xff595e)); g.add(cap);
+    const stripe = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.012, 6, 24), std(0xfee440)); stripe.rotation.x = Math.PI / 2; stripe.position.y = 0.01; g.add(stripe);
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.06, 6), std(0x222033)); stem.position.y = 0.12; g.add(stem);
+    const prop = new THREE.Group(); prop.position.y = 0.15; prop.name = 'prop'; g.add(prop);
+    for (const c of [0x3a86ff, 0x2ec4b6]) { const blade = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.01, 0.035), std(c)); blade.rotation.y = c === 0x3a86ff ? 0 : Math.PI / 2; prop.add(blade); }
+    return g; } },
+  { name: 'Shell crown', make: () => { const g = new THREE.Group();
+    const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.09, 0.05, 20, 1, true), std(0xffd166, { side: THREE.DoubleSide, metalness: 0.4 })); ring.position.y = 0.03; g.add(ring);
+    for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2, tip = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.07, 8), std(0xffd166, { metalness: 0.4 })); tip.position.set(Math.cos(a) * 0.085, 0.085, Math.sin(a) * 0.085); g.add(tip); }
+    const pearl = new THREE.Mesh(new THREE.SphereGeometry(0.025, 10, 8), std(0xfdf6ff, { roughness: 0.15 })); pearl.position.set(0, 0.05, -0.09); g.add(pearl);
+    return g; } },
 ];
+// prices in pearls; the first two hats are free
+export const HAT_PRICE = [0, 0, 10, 15, 20, 25, 30, 40, 60];
 
 const QUIPS = {
   clear: ['Welcome home!', 'Nice rolling, neighbor!', 'Eight thumbs up!', 'The porch light is on for you!'],
@@ -78,6 +96,10 @@ export function makeQuirks({ squidge, inner, neighbors, sfx, flash }) {
     hatIdx = (i + HATS.length) % HATS.length; hat = HATS[hatIdx].make(); if (hat) squidge.hatSpot.add(hat);
     try { localStorage.setItem('octopi.hat', String(hatIdx)); } catch (e) {}
   }
+  let owned = [0, 1];
+  try { const o = JSON.parse(localStorage.getItem('octopi.hatsOwned') || 'null'); if (Array.isArray(o)) owned = [...new Set([0, 1, ...o.filter(n => Number.isInteger(n) && n < HATS.length)])]; } catch (e) {}
+  if (!owned.includes(hatIdx)) hatIdx = 0;
+  const saveOwned = () => { try { localStorage.setItem('octopi.hatsOwned', JSON.stringify(owned)); } catch (e) {} };
   wear(hatIdx);
   // neighbors get their own hats and speech bubbles
   neighbors.forEach((n, i) => {
@@ -112,7 +134,15 @@ export function makeQuirks({ squidge, inner, neighbors, sfx, flash }) {
   return {
     get hatName() { return HATS[hatIdx].name; },
     personas: () => neighbors.map(n => n.persona && n.persona.name),
-    nextHat() { wear(hatIdx + 1); flash(HATS[hatIdx].name); sfx.pearl(); if (hatIdx) say('hat'); },
+    nextHat() { // cycles through the hats you own
+      const mine = owned.slice().sort((a, b) => a - b), k = mine.indexOf(hatIdx);
+      wear(mine[(k + 1) % mine.length]); flash(HATS[hatIdx].name); sfx.pearl(); if (hatIdx) say('hat');
+    },
+    get hatIdx() { return hatIdx; },
+    owns: i => owned.includes(i),
+    // buy a hat with pearls from the bank; returns the bank left, or -1 if you can't afford it
+    buy(i, bank) { if (owned.includes(i) || bank < HAT_PRICE[i]) return -1; owned.push(i); saveOwned(); wear(i); say('hat'); return bank - HAT_PRICE[i]; },
+    wearHat(i) { if (owned.includes(i)) { wear(i); if (i) say('hat'); } },
     blub(ballPos) {
       if (coolT > 0) return false;
       coolT = 1.2; inkT = 1.6; squidge.splat(0.8);
@@ -127,6 +157,7 @@ export function makeQuirks({ squidge, inner, neighbors, sfx, flash }) {
       idleT = 10;
     },
     update(dt, t, playing) {
+      if (hat) { const pr = hat.getObjectByName('prop'); if (pr) pr.rotation.y += dt * 14; } // propeller spins
       coolT = Math.max(0, coolT - dt);
       if (inkT > 0) {
         inkT -= dt; const k = Math.max(0, inkT / 1.6);

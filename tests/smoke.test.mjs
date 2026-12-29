@@ -57,6 +57,10 @@ for (let li = 0; li < G.LEVELS_N; li++) {
 G.go(); ok(G.state.mode === 'finish', 'last tray leads to the total score');
 const saved = JSON.parse(w.localStorage.getItem('octopi.trays') || '{}');
 ok(Object.keys(saved).length === G.LEVELS_N && Object.values(saved).every(b => b.medal >= 1), 'every cleared tray saved a medal');
+const bank0 = G.bank(); ok(bank0 > 0, `pearls brought home go in the bank (${bank0})`);
+G.toTitle(); G.showShop(); const buyBtn = w.document.querySelector('#pText button.hat[data-act=buy]');
+const price = +buyBtn.textContent.match(/\d+/)[0]; buyBtn.click();
+ok(bank0 >= price ? G.bank() === bank0 - price && G.quirks.hatIdx === +buyBtn.dataset.i : G.bank() === bank0, `buying a ${price}-pearl hat works when you can afford it`);
 G.toTitle(); G.showPicker(); const cards = w.document.querySelectorAll('#pText button.tray');
 ok(cards.length === G.LEVELS_N && /best/.test(cards[0].textContent), 'tray picker lists every tray with its best');
 cards[2].click(); ok(G.state.li === 2 && G.state.mode === 'ready', 'picking a tray starts it');
