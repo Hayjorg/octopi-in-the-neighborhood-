@@ -1,16 +1,16 @@
 // Octopi in the Neighborhood: the big-screen game. Tilt the tray, roll Squidge home.
 import * as THREE from '../vendor/three.module.min.js';
-import { mat, PALETTE } from './look.js?v=1798518510';
-import { LEVELS } from './levels.js?v=1798518510';
-import { T, R, buildTray, newBall, step, tiltFromStick } from './physics.js?v=1798518510';
-import { makeSquidge } from './squidge.js?v=1798518510';
-import { joinRoom, canPair, makeCode } from './net.js?v=1798518510';
-import { tiltReader, lockScreen } from './tilt.js?v=1798518510';
-import { makeJuice } from './juice.js?v=1798518510';
-import { makeQuirks, HATS, HAT_PRICE } from './quirks.js?v=1798518510';
-import { findPads, applyPads, padMeshes, animatePads, findCrabs, moveCrabs, crabHit, crabMeshes, animateCrabs } from './pads.js?v=1798518510';
-import { makeSound } from './sound.js?v=1798518510';
-import { makeRace, RACERS, sumoRows, shrinkRaft, GRAB_ROWS, GRAB_TIME } from './race.js?v=1798518510';
+import { mat, PALETTE } from './look.js?v=1798518583';
+import { LEVELS } from './levels.js?v=1798518583';
+import { T, R, buildTray, newBall, step, tiltFromStick } from './physics.js?v=1798518583';
+import { makeSquidge } from './squidge.js?v=1798518583';
+import { joinRoom, canPair, makeCode } from './net.js?v=1798518583';
+import { tiltReader, lockScreen } from './tilt.js?v=1798518583';
+import { makeJuice } from './juice.js?v=1798518583';
+import { makeQuirks, HATS, HAT_PRICE } from './quirks.js?v=1798518583';
+import { findPads, applyPads, padMeshes, animatePads, findCrabs, moveCrabs, crabHit, crabMeshes, animateCrabs } from './pads.js?v=1798518583';
+import { makeSound } from './sound.js?v=1798518583';
+import { makeRace, RACERS, sumoRows, shrinkRaft, GRAB_ROWS, GRAB_TIME } from './race.js?v=1798518583';
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -342,6 +342,7 @@ function medalFor(timeLeft, pearls, total, time) {
 }
 // the pearl bank: every pearl you bring home (solo trays, and player 1's pearls in party rounds) is yours to spend on hats
 const bank = () => store.get('bank', 0) || 0;
+const pearlsText = n => `${n} pearl${n === 1 ? '' : 's'}`;
 const addBank = n => { if (n > 0) store.set('bank', bank() + n); };
 function showShop() {
   state.mode = 'shop';
@@ -349,7 +350,7 @@ function showShop() {
     const own = quirks.owns(i), on = quirks.hatIdx === i, price = HAT_PRICE[i] || 0;
     const act = on ? '<button class="hat" disabled>Wearing</button>' : own ? `<button class="hat" data-i="${i}" data-act="wear">Wear</button>` : `<button class="hat${bank() >= price ? '' : ' poor'}" data-i="${i}" data-act="buy">${price} pearls</button>`;
     return `<div class="hrow"><b>${h.name}</b>${act}</div>`; }).join('');
-  showPanel('Hat shop', `<p>You have <b>${bank()}</b> pearls. Pearls you bring home on any tray, or grab as player 1 in party games, go in here.</p><div class="hats">${rows}</div>`, 'Back');
+  showPanel('Hat shop', `<p>You have <b>${pearlsText(bank())}</b>. Pearls you bring home on any tray, or grab as player 1 in party games, go in here.</p><div class="hats">${rows}</div>`, 'Back');
 }
 function ghostStep(dt) {
   ghost.t += dt;
@@ -424,7 +425,7 @@ function restartRound() {
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden && canPause()) togglePause(true); });
 // the title card shows the four ways to play as big tiles with a line about each
-const TILES = { go: ['Play', `Solo: roll Squidge home across ${LEVELS.length} trays`], trayBtn: ['Pick a tray', 'Replay any tray and chase gold medals'], shopBtn: ['Hat shop', () => `You have ${bank()} pearls to spend`], raceBtn: ['Race', 'Up to 4 players, first home wins'], sumoBtn: ['Sumo raft', 'Shove the others off, last aboard wins'], grabBtn: ['Pearl grab', 'Most pearls in 60 seconds wins'] };
+const TILES = { go: ['Play', `Solo: roll Squidge home across ${LEVELS.length} trays`], trayBtn: ['Pick a tray', 'Replay any tray and chase gold medals'], shopBtn: ['Hat shop', () => `You have ${pearlsText(bank())} to spend`], raceBtn: ['Race', 'Up to 4 players, first home wins'], sumoBtn: ['Sumo raft', 'Shove the others off, last aboard wins'], grabBtn: ['Pearl grab', 'Most pearls in 60 seconds wins'] };
 function showPanel(title, text, btn) { $('pTitle').textContent = title; $('pText').innerHTML = text; $('go').textContent = btn; $('panel').hidden = false; const t = state.mode === 'title'; $('menuBtn').hidden = t; $('raceBtn').hidden = !(t || state.mode === 'raceDone'); $('raceBtn').textContent = t ? 'Race (up to 4 players)' : (state.sumo || state.grab) ? 'Race instead' : 'Race this tray again'; $('sumoBtn').hidden = !t; $('grabBtn').hidden = !t; $('trayBtn').hidden = !t; $('shopBtn').hidden = !t; $('phoneCard').hidden = !t || smallScreen; $('pairBox').hidden = !t; $('how').hidden = !t; $('tiltRow').hidden = !t || !tiltOK;
   $('panel').classList.toggle('title', t);
   if (t) for (const id in TILES) { const line = TILES[id][1]; $(id).innerHTML = `${id === 'go' && btn !== 'Play' ? btn : TILES[id][0]}<small>${typeof line === 'function' ? line() : line}</small>`; }
@@ -566,7 +567,7 @@ $('pText').addEventListener('click', e => {
   const hb = e.target && e.target.closest && e.target.closest('button.hat');
   if (hb && hb.dataset.i) {
     const i = +hb.dataset.i;
-    if (hb.dataset.act === 'buy') { const left = quirks.buy(i, bank()); if (left < 0) { flash(`You need ${HAT_PRICE[i] - bank()} more pearls`); sfx.bump(3); return; } store.set('bank', left); sfx.goal(); flash(`New hat: ${HATS[i].name}!`); }
+    if (hb.dataset.act === 'buy') { const left = quirks.buy(i, bank()); if (left < 0) { flash(`You need ${pearlsText(HAT_PRICE[i] - bank())} more`); sfx.bump(3); return; } store.set('bank', left); sfx.goal(); flash(`New hat: ${HATS[i].name}!`); }
     else { quirks.wearHat(i); sfx.pearl(); }
     showShop(); return;
   }
