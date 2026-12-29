@@ -1,16 +1,16 @@
 // Octopi in the Neighborhood: the big-screen game. Tilt the tray, roll Squidge home.
 import * as THREE from '../vendor/three.module.min.js';
-import { mat, PALETTE } from './look.js?v=1798518226';
-import { LEVELS } from './levels.js?v=1798518226';
-import { T, R, buildTray, newBall, step, tiltFromStick } from './physics.js?v=1798518226';
-import { makeSquidge } from './squidge.js?v=1798518226';
-import { joinRoom, canPair, makeCode } from './net.js?v=1798518226';
-import { tiltReader, lockScreen } from './tilt.js?v=1798518226';
-import { makeJuice } from './juice.js?v=1798518226';
-import { makeQuirks } from './quirks.js?v=1798518226';
-import { findPads, applyPads, padMeshes, animatePads, findCrabs, moveCrabs, crabHit, crabMeshes, animateCrabs } from './pads.js?v=1798518226';
-import { makeSound } from './sound.js?v=1798518226';
-import { makeRace, RACERS, sumoRows, shrinkRaft, GRAB_ROWS, GRAB_TIME } from './race.js?v=1798518226';
+import { mat, PALETTE } from './look.js?v=1798518320';
+import { LEVELS } from './levels.js?v=1798518320';
+import { T, R, buildTray, newBall, step, tiltFromStick } from './physics.js?v=1798518320';
+import { makeSquidge } from './squidge.js?v=1798518320';
+import { joinRoom, canPair, makeCode } from './net.js?v=1798518320';
+import { tiltReader, lockScreen } from './tilt.js?v=1798518320';
+import { makeJuice } from './juice.js?v=1798518320';
+import { makeQuirks } from './quirks.js?v=1798518320';
+import { findPads, applyPads, padMeshes, animatePads, findCrabs, moveCrabs, crabHit, crabMeshes, animateCrabs } from './pads.js?v=1798518320';
+import { makeSound } from './sound.js?v=1798518320';
+import { makeRace, RACERS, sumoRows, shrinkRaft, GRAB_ROWS, GRAB_TIME } from './race.js?v=1798518320';
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -306,6 +306,7 @@ function go() {
   if (state.mode === 'title' || state.mode === 'finish') { state.total = 0; startLevel(state.mode === 'title' ? (state.li || 0) : 0); }
   else if (state.mode === 'clear') { if (state.li + 1 < LEVELS.length) startLevel(state.li + 1); else finish(); }
   else if (state.mode === 'timeup') startLevel(state.li);
+  else if (state.mode === 'picker') toTitle();
   else if (state.mode === 'raceDone') { if (state.grab) startGrab(); else if (state.sumo) startSumo(); else startRace((state.li + 1) % LEVELS.length); }
 }
 function finish() {
@@ -313,13 +314,33 @@ function finish() {
   const best = Math.max(store.get('best', 0), state.total); store.set('best', best);
   showPanel('Squidge made it home', `Total score <b>${state.total}</b>. Best on this device: ${best}.`, 'Play again');
 }
+// medals per tray, kept on this device: gold = every pearl with lots of time left, silver = every pearl or a quick run, bronze = home
+const MEDALS = ['', 'bronze', 'silver', 'gold'], MEDAL_ICON = ['', '🥉', '🥈', '🥇'];
+function medalFor(timeLeft, pearls, total, time) {
+  const all = pearls >= total, quick = timeLeft >= time * 0.4;
+  return all && quick ? 3 : (all || quick) ? 2 : 1;
+}
+function trayBest(li) { return (store.get('trays', {}) || {})[li] || null; }
 function clearLevel() {
   state.mode = 'clear';
   const pts = Math.ceil(state.timeLeft) * 10 + state.pearls * 50;
   state.total += pts;
   sound.duck(); sfx.goal(); buzz(250); squidge.splat(0.6); quirks.event('clear'); if (tray.goal) juice.confetti(tray.goal.x, 0.5, tray.goal.z);
+  const medal = medalFor(state.timeLeft, state.pearls, tray.pearls.length, tray.time);
+  const all = store.get('trays', {}) || {}, old = all[state.li];
+  const better = !old || pts > old.pts;
+  if (better) { all[state.li] = { pts, medal: Math.max(medal, old ? old.medal : 0), left: Math.ceil(state.timeLeft), pearls: state.pearls }; store.set('trays', all); }
+  else if (medal > old.medal) { old.medal = medal; store.set('trays', all); }
   const last = state.li + 1 >= LEVELS.length;
-  showPanel(`${tray.name} cleared`, `${Math.ceil(state.timeLeft)} seconds left and ${state.pearls} of ${tray.pearls.length} pearls: <b>${pts}</b> points. Total ${state.total}.`, last ? 'See total' : 'Next tray');
+  const how = medal === 3 ? 'Every pearl and loads of time to spare.' : medal === 2 ? (state.pearls >= tray.pearls.length ? 'Every pearl. Go quicker for gold.' : 'Quick! Grab every pearl for gold.') : 'Grab every pearl with time to spare for gold.';
+  showPanel(`${MEDAL_ICON[medal]} ${tray.name} cleared`, `${Math.ceil(state.timeLeft)} seconds left and ${state.pearls} of ${tray.pearls.length} pearls: <b>${pts}</b> points${better && old ? ' (new best!)' : ''}. Total ${state.total}.<br><span class="small">${MEDALS[medal][0].toUpperCase() + MEDALS[medal].slice(1)} medal. ${how}</span>`, last ? 'See total' : 'Next tray');
+}
+function showPicker() {
+  state.mode = 'picker'; sfx.click();
+  const cards = LEVELS.map((L, i) => { const b = trayBest(i);
+    return `<button class="tray" data-li="${i}"><b>${i + 1}. ${L.name}</b><span>${b ? `${MEDAL_ICON[b.medal]} best ${b.pts}` : 'not cleared yet'}</span></button>`; }).join('');
+  const golds = LEVELS.filter((L, i) => (trayBest(i) || {}).medal === 3).length;
+  showPanel('Pick a tray', `<div class="trays">${cards}</div><p class="small">${golds} of ${LEVELS.length} gold medals.</p>`, 'Back');
 }
 // boosters and springs: a sound, a sparkle, a buzz, and a one-time tip the first time you meet each kind
 const padSeen = {};
@@ -353,8 +374,8 @@ function restartRound() {
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden && canPause()) togglePause(true); });
 // the title card shows the four ways to play as big tiles with a line about each
-const TILES = { go: ['Play', 'Solo: roll Squidge home across 3 trays'], raceBtn: ['Race', 'Up to 4 players, first home wins'], sumoBtn: ['Sumo raft', 'Shove the others off, last aboard wins'], grabBtn: ['Pearl grab', 'Most pearls in 60 seconds wins'] };
-function showPanel(title, text, btn) { $('pTitle').textContent = title; $('pText').innerHTML = text; $('go').textContent = btn; $('panel').hidden = false; const t = state.mode === 'title'; $('menuBtn').hidden = t; $('raceBtn').hidden = !(t || state.mode === 'raceDone'); $('raceBtn').textContent = t ? 'Race (up to 4 players)' : (state.sumo || state.grab) ? 'Race instead' : 'Race this tray again'; $('sumoBtn').hidden = !t; $('grabBtn').hidden = !t; $('phoneCard').hidden = !t || smallScreen; $('pairBox').hidden = !t; $('how').hidden = !t; $('tiltRow').hidden = !t || !tiltOK;
+const TILES = { go: ['Play', `Solo: roll Squidge home across ${LEVELS.length} trays`], trayBtn: ['Pick a tray', 'Replay any tray and chase gold medals'], raceBtn: ['Race', 'Up to 4 players, first home wins'], sumoBtn: ['Sumo raft', 'Shove the others off, last aboard wins'], grabBtn: ['Pearl grab', 'Most pearls in 60 seconds wins'] };
+function showPanel(title, text, btn) { $('pTitle').textContent = title; $('pText').innerHTML = text; $('go').textContent = btn; $('panel').hidden = false; const t = state.mode === 'title'; $('menuBtn').hidden = t; $('raceBtn').hidden = !(t || state.mode === 'raceDone'); $('raceBtn').textContent = t ? 'Race (up to 4 players)' : (state.sumo || state.grab) ? 'Race instead' : 'Race this tray again'; $('sumoBtn').hidden = !t; $('grabBtn').hidden = !t; $('trayBtn').hidden = !t; $('phoneCard').hidden = !t || smallScreen; $('pairBox').hidden = !t; $('how').hidden = !t; $('tiltRow').hidden = !t || !tiltOK;
   $('panel').classList.toggle('title', t);
   if (t) for (const id in TILES) $(id).innerHTML = `${id === 'go' && btn !== 'Play' ? btn : TILES[id][0]}<small>${TILES[id][1]}</small>`;
 }
@@ -488,6 +509,8 @@ function endRace() {
   else showPanel(win.human ? `${win.name} wins!` : `${win.name} the neighbor wins`, list, 'Next race tray');
 }
 $('pText').addEventListener('click', e => {
+  const tb = e.target && e.target.closest && e.target.closest('button.tray');
+  if (tb) { audio(); state.total = 0; startLevel(+tb.dataset.li); return; }
   if (e.target && e.target.id === 'clearScores') { tally.fill(0); rounds = 0; sfx.click(); const b = $('pText').querySelector('.board'); if (b) b.remove(); }
 });
 function raceFrame(dt) {
@@ -677,6 +700,7 @@ $('go').addEventListener('click', go);
 $('raceBtn').addEventListener('click', () => { audio(); if (state.sumo && state.mode !== 'title') startSumo(); else startRace(state.mode === 'title' ? 0 : state.li); });
 $('sumoBtn').addEventListener('click', () => { audio(); startSumo(); });
 $('grabBtn').addEventListener('click', () => { audio(); startGrab(); });
+$('trayBtn').addEventListener('click', () => { audio(); showPicker(); });
 $('menuBtn').addEventListener('click', toTitle);
 $('pauseBtn').addEventListener('click', () => togglePause());
 $('resumeBtn').addEventListener('click', () => togglePause(false));
@@ -716,4 +740,4 @@ function boot(data) {
 }
 window.claude?.hot?.snapshot?.(() => ({ li: state.li }));
 if (window.claude?.hot?.ready) window.claude.hot.ready(boot); else boot(window.claude?.hot?.data ?? {});
-window.__octopi = { LEVELS_N: LEVELS.length, togglePause, restartRound, quality, race, startRace, startSumo, startGrab, toTitle, phoneOrder, quirks, blub, frame, state, go, get yaw() { return camYaw; }, get ball() { return ball; }, get tray() { return tray; }, keys, settings, toggleView, phones, onPad };
+window.__octopi = { showPicker, LEVELS_N: LEVELS.length, togglePause, restartRound, quality, race, startRace, startSumo, startGrab, toTitle, phoneOrder, quirks, blub, frame, state, go, get yaw() { return camYaw; }, get ball() { return ball; }, get tray() { return tray; }, keys, settings, toggleView, phones, onPad };

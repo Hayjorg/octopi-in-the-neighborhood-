@@ -55,6 +55,12 @@ for (let li = 0; li < G.LEVELS_N; li++) {
   ok(G.state.mode === 'clear', `tray ${li + 1} (${G.tray.name}) cleared with phone tilt, ${G.state.timeLeft.toFixed(1)} s left`);
 }
 G.go(); ok(G.state.mode === 'finish', 'last tray leads to the total score');
+const saved = JSON.parse(w.localStorage.getItem('octopi.trays') || '{}');
+ok(Object.keys(saved).length === G.LEVELS_N && Object.values(saved).every(b => b.medal >= 1), 'every cleared tray saved a medal');
+G.toTitle(); G.showPicker(); const cards = w.document.querySelectorAll('#pText button.tray');
+ok(cards.length === G.LEVELS_N && /best/.test(cards[0].textContent), 'tray picker lists every tray with its best');
+cards[2].click(); ok(G.state.li === 2 && G.state.mode === 'ready', 'picking a tray starts it');
+G.toTitle();
 // race: player 1 is steered by a simulated phone, three neighbor bots fill the other seats
 G.startRace(0);
 const rpath = tilePath(G.tray), rst = {}; let rf = 0;
