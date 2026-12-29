@@ -55,6 +55,10 @@ for (let li = 0; li < G.LEVELS_N; li++) {
   ok(G.state.mode === 'clear', `tray ${li + 1} (${G.tray.name}) cleared with phone tilt, ${G.state.timeLeft.toFixed(1)} s left`);
 }
 G.go(); ok(G.state.mode === 'finish', 'last tray leads to the total score');
+const gh = JSON.parse(w.localStorage.getItem('octopi.ghost0') || 'null');
+ok(gh && gh.time > 1 && gh.pts.length > 10, `a ghost of the tray 1 run was saved (${gh && gh.pts.length} points, ${gh && gh.time} s)`);
+G.toTitle(); G.state.li = 0; G.go(); for (let i = 0; i < 120; i++) G.frame(1 / 60);
+ok(G.ghostMesh.visible && G.ghost.play && G.ghostMesh.position.distanceTo({ x: gh.pts[0][0], y: gh.pts[0][1], z: gh.pts[0][2] }) > 0.01, 'the ghost replays the saved run on the next try');
 const saved = JSON.parse(w.localStorage.getItem('octopi.trays') || '{}');
 ok(Object.keys(saved).length === G.LEVELS_N && Object.values(saved).every(b => b.medal >= 1), 'every cleared tray saved a medal');
 const bank0 = G.bank(); ok(bank0 > 0, `pearls brought home go in the bank (${bank0})`);
