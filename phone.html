@@ -32,6 +32,7 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--coral)}
 .small{font-size:13px;opacity:.8}
 [hidden]{display:none!important}
 .turned{border:2px solid var(--sand)}
+.info{font-size:18px;font-weight:700;color:var(--sand);min-height:1.4em}
 select{font:inherit;font-size:15px;border-radius:12px;border:0;padding:6px;background:#fff;color:#063b4c;max-width:55%}
 .coach{border:2px solid var(--coral);display:grid;gap:6px}.coach b{font-size:20px;color:var(--sand)}.coach p{margin:0}
 .meter{height:10px;border-radius:8px;background:rgba(255,255,255,.12);overflow:hidden}.meter i{display:block;height:100%;width:0;background:var(--coral);transition:width .15s}
@@ -49,6 +50,7 @@ button.link{background:none;min-height:0;padding:4px 0;font-size:14px;font-weigh
   </section>
   <section id="playCard" hidden>
     <div class="row"><span id="status">Connecting…</span><span class="small" id="delay"></span><b id="seat"></b></div>
+    <div id="info" class="info" aria-live="polite"></div>
     <div class="card coach" id="coach" hidden aria-live="polite">
       <div class="steps" id="cSteps"><span></span><span></span><span></span><span></span><span></span></div>
       <b id="cTitle"></b><p id="cText"></p><div class="meter"><i id="cBar"></i></div>
@@ -76,8 +78,8 @@ button.link{background:none;min-height:0;padding:4px 0;font-size:14px;font-weigh
   </section>
 </main>
 <script type="module">
-import { joinRoom, canPair } from './js/net.js?v=1798518430';
-import { tiltReader, lockScreen } from './js/tilt.js?v=1798518430';
+import { joinRoom, canPair } from './js/net.js?v=1798518470';
+import { tiltReader, lockScreen } from './js/tilt.js?v=1798518470';
 {
   const $ = id => document.getElementById(id);
   const store = { get(k, d) { try { const v = localStorage.getItem('octopi.pad.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('octopi.pad.' + k, JSON.stringify(v)); } catch (e) {} } };
@@ -117,6 +119,8 @@ import { tiltReader, lockScreen } from './js/tilt.js?v=1798518430';
   };
   function onTv(m) {
     if (m.k === 'tv') { lastTv = performance.now();
+      if (typeof m.info === 'string') $('info').textContent = m.info.slice(0, 80);
+      $('pause').textContent = m.paused ? 'Resume' : 'Pause';
       if (Array.isArray(m.seats)) { const n = m.seats.indexOf(id), names = ['Squidge (coral)', 'Mint', 'Lemon', 'Grape'];
         $('seat').textContent = n >= 0 && n < 4 ? `You are player ${n + 1}: ${names[n]}` : 'Watching: 4 players already';
         const colors = ['#ff7a6b', '#00f5d4', '#fee440', '#9b5de5']; if (n >= 0 && n < 4) { document.documentElement.style.setProperty('--coral', colors[n]); $('dot').style.background = `radial-gradient(circle at 35% 30%,#fff 0,#e6fbff 30%,${colors[n]} 31%,${colors[n]} 60%,#e6fbff 61%)`; } } }
