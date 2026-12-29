@@ -2,7 +2,7 @@
 // The body stays upright while the ball spins around it; the tentacles trail behind the roll,
 // stretch out at speed and splay against the glass on a bump.
 import * as THREE from '../vendor/three.module.min.js';
-import { mat, PALETTE } from './look.js?v=1798518924';
+import { mat, PALETTE } from './look.js?v=1798518973';
 
 const ARMS = 8, SEGS = 5, INNER = 0.43; // keep every part inside the glass (ball radius 0.5)
 

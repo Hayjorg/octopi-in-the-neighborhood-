@@ -91,6 +91,8 @@ G.startSumo(); const tiles0 = G.tray.grid.flat().filter(Boolean).length; let sf 
 while (G.state.mode !== 'raceDone' && sf++ < 60 * 200) { G.onPad({ k: 'pad', id: G.phoneOrder[0], x: 0, y: 0, vw: 0, go: 0, ht: 1, bb: 1 }); G.frame(1 / 60); }
 const sres = G.race.results(), tiles1 = G.tray.grid.flat().filter(Boolean).length;
 ok(G.state.mode === 'raceDone' && sres[0].place === 1 && new Set(sres.map(p => p.place)).size === 4, `sumo ended in ${G.race.time.toFixed(1)} s, winner ${sres[0].name}, places ${sres.map(p => p.place).join(',')}`);
+const st2 = G.roundStats(), anyTwo = st2.some(x => Object.values(x).some(n => n >= 2));
+ok(st2.reduce((a, x) => a + x.clonk + x.fall, 0) > 0 && (!anyTwo || !!w.document.querySelector('#pText .awards')), 'sumo counts bumps and splashes and hands out round awards: ' + (w.document.querySelector('#pText .awards')?.textContent || 'none'));
 ok(tiles1 < tiles0, `raft shrank from ${tiles0} to ${tiles1} tiles`);
 G.go(); for (let i = 0; i < 10; i++) G.frame(1 / 60); ok(G.state.sumo && G.state.race, 'Sumo again restarts the raft');
 ok(G.race.players.every(p => p.ballG.visible && p.pod.visible), 'octopi knocked off last round are back on the raft');
