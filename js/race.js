@@ -1,10 +1,10 @@
 // Race mode: up to 4 octopi on one tray, each with its own tilt. Empty seats go to neighbor bots.
 // Uses the same physics as solo (one step per ball), so it never changes how the ball handles.
 import * as THREE from '../vendor/three.module.min.js';
-import { T, R, newBall, step, tiltFromStick, tilePath, autopilot } from './physics.js?v=1798519082';
-import { applyPads, crabHit } from './pads.js?v=1798519082';
-import { makeSquidge } from './squidge.js?v=1798519082';
-import { PALETTE } from './look.js?v=1798519082';
+import { T, R, newBall, step, tiltFromStick, tilePath, autopilot } from './physics.js?v=1798519153';
+import { applyPads, crabHit } from './pads.js?v=1798519153';
+import { makeSquidge } from './squidge.js?v=1798519153';
+import { PALETTE } from './look.js?v=1798519153';
 
 export const RACERS = [
   { name: 'Squidge', color: PALETTE.coral },
@@ -88,12 +88,16 @@ export function shellBot(p, players, shell, tray) {
     tx = b.p.x + ax / al * 3 + (m - b.p.x) * 0.35; tz = b.p.z + az / al * 3 + (mz - b.p.z) * 0.35; // away, but not into a corner
   } else if (shell.holder) { tx = shell.holder.ball.p.x; tz = shell.holder.ball.p.z; }
   else { tx = shell.x; tz = shell.z; }
-  const dx = tx - b.p.x, dz = tz - b.p.z, d = Math.hypot(dx, dz) || 1, want = Math.min(4.5, d * 1.5);
-  const vx = dx / d * want - b.v.x, vz = dz / d * want - b.v.z;
-  return { x: Math.max(-1, Math.min(1, vx * 0.35)), y: Math.max(-1, Math.min(1, -vz * 0.35)) };
+  return steerTo(b, tx, tz, 4.5, 1.5);
 }
 // how fast neighbor bots are, by the Neighbors setting
 export const SKILL = { easy: [0.5, 0.72], normal: [0.68, 0.95], tricky: [0.9, 1.1] };
+// steer a ball toward a point, easing off as it arrives: the stick every bot uses
+const clamp1 = v => Math.max(-1, Math.min(1, v));
+function steerTo(b, tx, tz, top, k) {
+  const dx = tx - b.p.x, dz = tz - b.p.z, d = Math.hypot(dx, dz) || 1, want = Math.min(top, d * k);
+  return { x: clamp1((dx / d * want - b.v.x) * 0.35), y: clamp1(-(dz / d * want - b.v.z) * 0.35) };
+}
 // move a collected pearl to a random floor tile away from everyone
 function respawnPearl(tray, pe, players) {
   for (let k = 0; k < 40; k++) {
@@ -116,10 +120,7 @@ export function grabBot(p, tray, players) {
     const cost = d + (rival ? 5 : 0);
     if (cost < bc) { bc = cost; best = pe; }
   }
-  if (!best) return { x: 0, y: 0 };
-  const dx = best.x - b.p.x, dz = best.z - b.p.z, d = Math.hypot(dx, dz) || 1, want = Math.min(4, d * 1.4);
-  const vx = dx / d * want - b.v.x, vz = dz / d * want - b.v.z;
-  return { x: Math.max(-1, Math.min(1, vx * 0.35)), y: Math.max(-1, Math.min(1, -vz * 0.35)) };
+  return best ? steerTo(b, best.x, best.z, 4, 1.4) : { x: 0, y: 0 };
 }
 // a sumo bot: chase the nearest octopus and shove it outward, but back off from the edge
 export function sumoBot(p, players, tray) {
@@ -134,9 +135,7 @@ export function sumoBot(p, players, tray) {
   p.bot.n--;
   const foe = p.bot.foe;
   if (foe && dc < edge - 1.8) { const ox = foe.ball.p.x - m, oz = foe.ball.p.z - m, ol = Math.hypot(ox, oz) || 1; tx = foe.ball.p.x + ox / ol * 0.8; tz = foe.ball.p.z + oz / ol * 0.8; }
-  const dx = tx - b.p.x, dz = tz - b.p.z, d = Math.hypot(dx, dz) || 1, want = Math.min(4.5, d * 1.6);
-  const vx = dx / d * want - b.v.x, vz = dz / d * want - b.v.z;
-  return { x: Math.max(-1, Math.min(1, vx * 0.35)), y: Math.max(-1, Math.min(1, -vz * 0.35)) };
+  return steerTo(b, tx, tz, 4.5, 1.6);
 }
 
 export function makeRace({ inner }) {
@@ -198,10 +197,14 @@ export function makeRace({ inner }) {
           if (p.done) continue;
           let st;
           if (p.human) st = stickFor(p.i);
-          else if (mode === 'grab') { const a = grabBot(p, tray, players), k = p.botSpeed * (humanBest < 0 ? 1 : Math.max(0.55, Math.min(1.15, 1 - (p.pearls - humanBest) * p.catchUp))); st = { x: a.x * k, y: a.y * k }; }
-          else if (mode === 'sumo') { const a = sumoBot(p, players, tray); st = { x: a.x * p.botSpeed, y: a.y * p.botSpeed }; }
-          else if (mode === 'shell') { const a = shellBot(p, players, shell, tray); st = { x: a.x * p.botSpeed, y: a.y * p.botSpeed }; }
-          else { const a = autopilot(path, p.ball, p.bot); st = { x: a.sx * p.botSpeed, y: a.sy * p.botSpeed }; }
+          else {
+            let a, k = p.botSpeed;
+            if (mode === 'grab') { a = grabBot(p, tray, players); if (humanBest >= 0) k *= Math.max(0.55, Math.min(1.15, 1 - (p.pearls - humanBest) * p.catchUp)); }
+            else if (mode === 'sumo') a = sumoBot(p, players, tray);
+            else if (mode === 'shell') a = shellBot(p, players, shell, tray);
+            else { const ap = autopilot(path, p.ball, p.bot); a = { x: ap.sx, y: ap.sy }; }
+            st = { x: a.x * k, y: a.y * k };
+          }
           tray.checkpointAt = p.cp;
           const e = step(tray, p.ball, tiltFromStick(st.x, st.y, 0), DT);
           p.cp = tray.checkpointAt;

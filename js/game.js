@@ -1,16 +1,16 @@
 // Octopi in the Neighborhood: the big-screen game. Tilt the tray, roll Squidge home.
 import * as THREE from '../vendor/three.module.min.js';
-import { mat, PALETTE } from './look.js?v=1798519082';
-import { LEVELS } from './levels.js?v=1798519082';
-import { T, R, buildTray, newBall, step, tiltFromStick } from './physics.js?v=1798519082';
-import { makeSquidge } from './squidge.js?v=1798519082';
-import { joinRoom, canPair, makeCode } from './net.js?v=1798519082';
-import { tiltReader, lockScreen } from './tilt.js?v=1798519082';
-import { makeJuice } from './juice.js?v=1798519082';
-import { makeQuirks, HATS, HAT_PRICE } from './quirks.js?v=1798519082';
-import { findPads, applyPads, padMeshes, animatePads, findCrabs, moveCrabs, crabHit, crabMeshes, animateCrabs } from './pads.js?v=1798519082';
-import { makeSound } from './sound.js?v=1798519082';
-import { makeRace, RACERS, sumoRows, shrinkRaft, GRAB_ROWS, GRAB_TIME, SHELL_ROWS, SHELL_TIME } from './race.js?v=1798519082';
+import { mat, PALETTE } from './look.js?v=1798519153';
+import { LEVELS } from './levels.js?v=1798519153';
+import { T, R, buildTray, newBall, step, tiltFromStick } from './physics.js?v=1798519153';
+import { makeSquidge } from './squidge.js?v=1798519153';
+import { joinRoom, canPair, makeCode } from './net.js?v=1798519153';
+import { tiltReader, lockScreen } from './tilt.js?v=1798519153';
+import { makeJuice } from './juice.js?v=1798519153';
+import { makeQuirks, HATS, HAT_PRICE } from './quirks.js?v=1798519153';
+import { findPads, applyPads, padMeshes, animatePads, findCrabs, moveCrabs, crabHit, crabMeshes, animateCrabs } from './pads.js?v=1798519153';
+import { makeSound } from './sound.js?v=1798519153';
+import { makeRace, RACERS, sumoRows, shrinkRaft, GRAB_ROWS, GRAB_TIME, SHELL_ROWS, SHELL_TIME } from './race.js?v=1798519153';
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -312,7 +312,7 @@ const DT = 1 / 120;
 function startLevel(i) {
   sound.mood('play');
   $('hPearls').parentElement.hidden = false;
-  if (state.race) { state.race = false; state.sumo = false; state.grab = false; state.shell = false; race.stop(); ballG.visible = pod.visible = true; }
+  if (state.race) leaveParty();
   state.li = i; tray = buildTray(LEVELS[i]); tray.checkpointAt = null; ball = newBall(tray);
   buildMeshes(i);
   state.timeLeft = tray.time; state.pearls = 0; state.mode = 'ready'; state.readyT = 1.4;
@@ -511,53 +511,26 @@ function raftDisc() {
   rope.rotation.x = Math.PI / 2; rope.position.set(m, 0.02, m); trayG.add(rope);
   if (!window.__OCTOPI_RENDERER__) floorTexture('planks.jpg', tex => { const t2 = tex.clone(); t2.needsUpdate = true; t2.wrapS = t2.wrapT = THREE.RepeatWrapping; t2.repeat.set(tray.sumoR, tray.sumoR); top.map = t2; top.needsUpdate = true; });
 }
-function startSumo() {
-  state.shell = false;
-  resetStats();
-  sound.mood('party');
-  state.race = true; state.sumo = true; state.grab = false; state.li = 0;
-  tray = buildTray({ name: 'Sumo raft', time: 180, rows: sumoRows(SUMO_R) }); tray.checkpointAt = null; tray.sumoR = SUMO_R;
-  ball = newBall(tray); buildMeshes(1); raftDisc(); // wooden raft look
+// the four party modes share one start: build the yard, seat the players, count down
+const PARTY = {
+  race: li => ({ level: LEVELS[li], theme: li, msg: `Race: ${LEVELS[li].name}` }),
+  sumo: () => ({ level: { name: 'Sumo raft', time: 180, rows: sumoRows(SUMO_R) }, theme: 1, msg: 'Sumo raft: last octopus aboard wins', setup: () => { tray.sumoR = SUMO_R; raftDisc(); } }),
+  grab: () => ({ level: { name: 'Pearl grab', time: GRAB_TIME, rows: GRAB_ROWS }, theme: 0, msg: 'Pearl grab: most pearls in 60 seconds wins' }),
+  shell: () => ({ level: { name: 'Golden shell', time: SHELL_TIME, rows: SHELL_ROWS }, theme: 2, msg: 'Golden shell: hold it longest. Bump the holder to steal it!' }),
+};
+function startParty(kind, li = 0) {
+  const c = PARTY[kind](li);
+  resetStats(); sound.mood('party');
+  Object.assign(state, { race: true, sumo: kind === 'sumo', grab: kind === 'grab', shell: kind === 'shell', li });
+  tray = buildTray(c.level); tray.checkpointAt = null; ball = newBall(tray); buildMeshes(c.theme); if (c.setup) c.setup();
   ballG.visible = pod.visible = false;
-  race.start(tray, humanSeats(), 'sumo', settings.bots);
-  state.mode = 'ready'; state.readyT = 3; state.countShown = 0; 
-  hidePanel(); flash('Sumo raft: last octopus aboard wins'); hud();
+  race.start(tray, humanSeats(), kind, settings.bots);
+  Object.assign(state, { mode: 'ready', readyT: 3, countShown: 0, lastTick: 0, beat: 0 });
+  hidePanel(); flash(c.msg); hud();
 }
-function startShell() {
-  resetStats();
-  sound.mood('party');
-  state.race = true; state.sumo = false; state.grab = false; state.shell = true; state.li = 0;
-  tray = buildTray({ name: 'Golden shell', time: SHELL_TIME, rows: SHELL_ROWS }); tray.checkpointAt = null;
-  ball = newBall(tray); buildMeshes(2);
-  ballG.visible = pod.visible = false;
-  race.start(tray, humanSeats(), 'shell', settings.bots);
-  state.mode = 'ready'; state.readyT = 3; state.countShown = 0; state.lastTick = 0; state.beat = 0;
-  hidePanel(); flash('Golden shell: hold it longest. Bump the holder to steal it!'); hud();
-}
-function startGrab() {
-  state.shell = false;
-  resetStats();
-  sound.mood('party');
-  state.race = true; state.sumo = false; state.grab = true; state.li = 0;
-  tray = buildTray({ name: 'Pearl grab', time: GRAB_TIME, rows: GRAB_ROWS }); tray.checkpointAt = null;
-  ball = newBall(tray); buildMeshes(0);
-  ballG.visible = pod.visible = false;
-  race.start(tray, humanSeats(), 'grab', settings.bots);
-  state.mode = 'ready'; state.readyT = 3; state.countShown = 0; state.lastTick = 0;
-  hidePanel(); flash('Pearl grab: most pearls in 60 seconds wins'); hud();
-}
-function startRace(i) {
-  state.shell = false;
-  resetStats();
-  sound.mood('party');
-  state.sumo = false; state.grab = false;
-  state.race = true; state.li = i; tray = buildTray(LEVELS[i]); tray.checkpointAt = null; ball = newBall(tray);
-  buildMeshes(i);
-  ballG.visible = pod.visible = false;
-  race.start(tray, humanSeats(), 'race', settings.bots);
-  state.mode = 'ready'; state.readyT = 3; state.countShown = 0;
-  hidePanel(); flash(`Race: ${LEVELS[i].name}`); hud();
-}
+const startSumo = () => startParty('sumo'), startGrab = () => startParty('grab'), startShell = () => startParty('shell'), startRace = i => startParty('race', i);
+// back to solo or the title: put the party away and bring Squidge's own ball back
+function leaveParty() { Object.assign(state, { race: false, sumo: false, grab: false, shell: false }); race.stop(); ballG.visible = pod.visible = true; }
 // a running scoreboard across party rounds: 3 points for 1st, 2 for 2nd, 1 for 3rd, kept until the page reloads
 const tally = RACERS.map(() => 0); let rounds = 0;
 const hex = c => '#' + c.toString(16).padStart(6, '0');
@@ -690,7 +663,7 @@ function raceFrame(dt) {
 function toTitle() {
   state.paused = false; $('pause').hidden = true;
   sound.mood('title');
-  state.race = false; state.sumo = false; state.grab = false; state.shell = false; race.stop(); ballG.visible = pod.visible = true;
+  leaveParty();
   state.mode = 'title'; tray = buildTray(LEVELS[state.li]); ball = newBall(tray); buildMeshes(state.li);
   anchor.set(ball.p.x, ball.p.y, ball.p.z);
   showPanel('Octopi in the Neighborhood', 'Squidge the octopus is rolling home in a glass ball. Tilt the tray to reach the open clam before time runs out, and grab pearls on the way.', 'Play');
