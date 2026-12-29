@@ -78,8 +78,8 @@ button.link{background:none;min-height:0;padding:4px 0;font-size:14px;font-weigh
   </section>
 </main>
 <script type="module">
-import { joinRoom, canPair } from './js/net.js?v=1798518470';
-import { tiltReader, lockScreen } from './js/tilt.js?v=1798518470';
+import { joinRoom, canPair } from './js/net.js?v=1798518510';
+import { tiltReader, lockScreen } from './js/tilt.js?v=1798518510';
 {
   const $ = id => document.getElementById(id);
   const store = { get(k, d) { try { const v = localStorage.getItem('octopi.pad.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('octopi.pad.' + k, JSON.stringify(v)); } catch (e) {} } };
