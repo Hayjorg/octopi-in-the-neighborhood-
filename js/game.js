@@ -1,16 +1,16 @@
 // Octopi in the Neighborhood: the big-screen game. Tilt the tray, roll Squidge home.
 import * as THREE from '../vendor/three.module.min.js';
-import { mat, PALETTE } from './look.js?v=1798518379';
-import { LEVELS } from './levels.js?v=1798518379';
-import { T, R, buildTray, newBall, step, tiltFromStick } from './physics.js?v=1798518379';
-import { makeSquidge } from './squidge.js?v=1798518379';
-import { joinRoom, canPair, makeCode } from './net.js?v=1798518379';
-import { tiltReader, lockScreen } from './tilt.js?v=1798518379';
-import { makeJuice } from './juice.js?v=1798518379';
-import { makeQuirks, HATS, HAT_PRICE } from './quirks.js?v=1798518379';
-import { findPads, applyPads, padMeshes, animatePads, findCrabs, moveCrabs, crabHit, crabMeshes, animateCrabs } from './pads.js?v=1798518379';
-import { makeSound } from './sound.js?v=1798518379';
-import { makeRace, RACERS, sumoRows, shrinkRaft, GRAB_ROWS, GRAB_TIME } from './race.js?v=1798518379';
+import { mat, PALETTE } from './look.js?v=1798518430';
+import { LEVELS } from './levels.js?v=1798518430';
+import { T, R, buildTray, newBall, step, tiltFromStick } from './physics.js?v=1798518430';
+import { makeSquidge } from './squidge.js?v=1798518430';
+import { joinRoom, canPair, makeCode } from './net.js?v=1798518430';
+import { tiltReader, lockScreen } from './tilt.js?v=1798518430';
+import { makeJuice } from './juice.js?v=1798518430';
+import { makeQuirks, HATS, HAT_PRICE } from './quirks.js?v=1798518430';
+import { findPads, applyPads, padMeshes, animatePads, findCrabs, moveCrabs, crabHit, crabMeshes, animateCrabs } from './pads.js?v=1798518430';
+import { makeSound } from './sound.js?v=1798518430';
+import { makeRace, RACERS, sumoRows, shrinkRaft, GRAB_ROWS, GRAB_TIME } from './race.js?v=1798518430';
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -19,7 +19,7 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('octopi.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('octopi.' + k, JSON.stringify(v)); } catch (e) {} }
 };
-const settings = Object.assign({ view: 'third', fov: 85, horizon: true, comfort: true, sound: true, music: true, bots: 'normal' }, store.get('settings', {}));
+const settings = Object.assign({ view: 'third', fov: 85, horizon: true, comfort: true, sound: true, music: true, bots: 'normal', ghost: true }, store.get('settings', {}));
 const saveSettings = () => store.set('settings', settings);
 
 /* ---------- scene ---------- */
@@ -94,6 +94,11 @@ town.add(bubbles);
 
 /* ---------- the ball and Squidge ---------- */
 const ballG = new THREE.Group(); inner.add(ballG);
+// the ghost: a see-through ball that replays your fastest run of this tray (kept on the device)
+const GHOST_HZ = 15;
+const ghostMesh = new THREE.Mesh(new THREE.SphereGeometry(R, 20, 14), new THREE.MeshBasicMaterial({ color: 0xbde0fe, transparent: true, opacity: 0.32, depthWrite: false }));
+ghostMesh.visible = false; inner.add(ghostMesh);
+const ghost = { rec: [], t: 0, play: null, next: 0 };
 const glass = new THREE.Mesh(new THREE.SphereGeometry(R, 32, 24),
   new THREE.MeshPhongMaterial({ color: 0xe6fbff, transparent: true, opacity: 0.2, shininess: 140, specular: 0xffffff, depthWrite: false }));
 glass.castShadow = true; ballG.add(glass);
@@ -287,6 +292,7 @@ function startLevel(i) {
   state.li = i; tray = buildTray(LEVELS[i]); tray.checkpointAt = null; ball = newBall(tray);
   buildMeshes(i);
   state.timeLeft = tray.time; state.pearls = 0; state.mode = 'ready'; state.readyT = 1.4;
+  ghost.rec = []; ghost.t = 0; ghost.next = 0; ghost.play = store.get('ghost' + i, null);
   tiltCur = { x: 0, z: 0 }; yaw = 0; yawVel = 0; camYaw = 0; anchor.set(ball.p.x, ball.p.y, ball.p.z);
   camPos.set(0, 3.4, 6.5);
   hidePanel(); flash(LEVELS[i].name);
@@ -331,9 +337,27 @@ function showShop() {
     return `<div class="hrow"><b>${h.name}</b>${act}</div>`; }).join('');
   showPanel('Hat shop', `<p>You have <b>${bank()}</b> pearls. Pearls you bring home on any tray, or grab as player 1 in party games, go in here.</p><div class="hats">${rows}</div>`, 'Back');
 }
+function ghostStep(dt) {
+  ghost.t += dt;
+  if (ghost.t >= ghost.next) { ghost.next += 1 / GHOST_HZ; ghost.rec.push([+ball.p.x.toFixed(2), +ball.p.y.toFixed(2), +ball.p.z.toFixed(2)]); }
+}
+function saveGhost() {
+  const old = ghost.play;
+  if (old && old.time <= ghost.t) return false;
+  ghost.rec.push([+ball.p.x.toFixed(2), +ball.p.y.toFixed(2), +ball.p.z.toFixed(2)]);
+  store.set('ghost' + state.li, { time: +ghost.t.toFixed(2), pts: ghost.rec });
+  return true;
+}
+function showGhost() {
+  const g = ghost.play, on = settings.ghost && g && g.pts && g.pts.length > 1 && !state.race && (state.mode === 'play' || state.mode === 'ready');
+  ghostMesh.visible = !!on; if (!on) return;
+  const f = Math.min(g.pts.length - 1, ghost.t * GHOST_HZ), i = Math.floor(f), k = f - i, a = g.pts[i], b = g.pts[Math.min(i + 1, g.pts.length - 1)];
+  ghostMesh.position.set(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k);
+}
 function trayBest(li) { return (store.get('trays', {}) || {})[li] || null; }
 function clearLevel() {
   state.mode = 'clear';
+  const ghostNew = saveGhost();
   const pts = Math.ceil(state.timeLeft) * 10 + state.pearls * 50;
   state.total += pts;
   sound.duck(); sfx.goal(); buzz(250); squidge.splat(0.6); quirks.event('clear'); if (tray.goal) juice.confetti(tray.goal.x, 0.5, tray.goal.z);
@@ -345,7 +369,7 @@ function clearLevel() {
   else if (medal > old.medal) { old.medal = medal; store.set('trays', all); }
   const last = state.li + 1 >= LEVELS.length;
   const how = medal === 3 ? 'Every pearl and loads of time to spare.' : medal === 2 ? (state.pearls >= tray.pearls.length ? 'Every pearl. Go quicker for gold.' : 'Quick! Grab every pearl for gold.') : 'Grab every pearl with time to spare for gold.';
-  showPanel(`${MEDAL_ICON[medal]} ${tray.name} cleared`, `${Math.ceil(state.timeLeft)} seconds left and ${state.pearls} of ${tray.pearls.length} pearls: <b>${pts}</b> points${better && old ? ' (new best!)' : ''}. Total ${state.total}.<br><span class="small">${MEDALS[medal][0].toUpperCase() + MEDALS[medal].slice(1)} medal. ${how}</span>`, last ? 'See total' : 'Next tray');
+  showPanel(`${MEDAL_ICON[medal]} ${tray.name} cleared`, `${Math.ceil(state.timeLeft)} seconds left and ${state.pearls} of ${tray.pearls.length} pearls: <b>${pts}</b> points${better && old ? ' (new best!)' : ''}. Total ${state.total}.${ghostNew ? ' Fastest run yet, so your ghost will race you next time.' : ''}<br><span class="small">${MEDALS[medal][0].toUpperCase() + MEDALS[medal].slice(1)} medal. ${how}</span>`, last ? 'See total' : 'Next tray');
 }
 function showPicker() {
   state.mode = 'picker'; sfx.click();
@@ -410,6 +434,7 @@ const v3 = new THREE.Vector3(), ballWorld = new THREE.Vector3(), fwd = new THREE
 function ambient(dt, playing) {
   const t = performance.now() / 1000;
   if (tray.pads) animatePads(tray.pads, dt, t);
+  showGhost();
   if (tray.crabs) { if (playing) moveCrabs(tray.crabs, dt); animateCrabs(tray.crabs); }
   tray.pearls.forEach((pe, i) => { const m = pearlMeshes[i]; m.visible = !pe.got; m.position.set(pe.x, 0.45 + Math.sin(t * 2.5 + i) * 0.06, pe.z); });
   if (clam) { clam.userData.hinge.rotation.x = -0.75 - Math.sin(t * 1.6) * 0.15; clam.userData.glow.scale.setScalar(1 + Math.sin(t * 4) * 0.12); }
@@ -629,7 +654,7 @@ function frame(dt) {
       if (ev.goal) { clearLevel(); break; }
     }
     if (playing) {
-      floorTip();
+      floorTip(); ghostStep(dt);
       state.timeLeft -= dt;
       if (state.timeLeft <= 10 && Math.ceil(state.timeLeft) !== state.lastTick) { state.lastTick = Math.ceil(state.timeLeft); sfx.tick(); }
       if (state.timeLeft <= 0 && state.mode === 'play') { state.mode = 'timeup'; sfx.fall(); showPanel('Out of time', 'The neighbors left the porch light on. Try this tray again.', 'Retry'); }
@@ -701,7 +726,7 @@ function frame(dt) {
 /* ---------- settings ---------- */
 function syncSettings() {
   $('sView').value = settings.view; $('sFov').value = settings.fov; $('sFovOut').textContent = settings.fov + '°';
-  $('sHorizon').checked = settings.horizon; $('sComfort').checked = settings.comfort; $('sSound').checked = settings.sound; $('sMusic').checked = settings.music; $('sBots').value = settings.bots;
+  $('sHorizon').checked = settings.horizon; $('sComfort').checked = settings.comfort; $('sSound').checked = settings.sound; $('sMusic').checked = settings.music; $('sGhost').checked = settings.ghost; $('sBots').value = settings.bots;
   $('viewBtn').textContent = settings.view === 'first' ? 'Behind the ball' : 'Inside the ball';
 }
 $('sView').addEventListener('change', e => { settings.view = e.target.value; saveSettings(); syncSettings(); });
@@ -709,6 +734,7 @@ $('sFov').addEventListener('input', e => { settings.fov = +e.target.value; saveS
 $('sHorizon').addEventListener('change', e => { settings.horizon = e.target.checked; saveSettings(); });
 $('sComfort').addEventListener('change', e => { settings.comfort = e.target.checked; saveSettings(); });
 $('sSound').addEventListener('change', e => { settings.sound = e.target.checked; saveSettings(); if (settings.sound) audio(); sound.mute(!settings.sound); });
+$('sGhost').addEventListener('change', e => { settings.ghost = e.target.checked; saveSettings(); });
 $('sBots').addEventListener('change', e => { settings.bots = e.target.value; saveSettings(); });
 $('sMusic').addEventListener('change', e => { settings.music = e.target.checked; saveSettings(); audio(); sound.musicOn(settings.music); });
 $('viewBtn').addEventListener('click', toggleView);
@@ -761,4 +787,4 @@ function boot(data) {
 }
 window.claude?.hot?.snapshot?.(() => ({ li: state.li }));
 if (window.claude?.hot?.ready) window.claude.hot.ready(boot); else boot(window.claude?.hot?.data ?? {});
-window.__octopi = { showShop, bank, showPicker, LEVELS_N: LEVELS.length, togglePause, restartRound, quality, race, startRace, startSumo, startGrab, toTitle, phoneOrder, quirks, blub, frame, state, go, get yaw() { return camYaw; }, get ball() { return ball; }, get tray() { return tray; }, keys, settings, toggleView, phones, onPad };
+window.__octopi = { ghost, ghostMesh, showShop, bank, showPicker, LEVELS_N: LEVELS.length, togglePause, restartRound, quality, race, startRace, startSumo, startGrab, toTitle, phoneOrder, quirks, blub, frame, state, go, get yaw() { return camYaw; }, get ball() { return ball; }, get tray() { return tray; }, keys, settings, toggleView, phones, onPad };
