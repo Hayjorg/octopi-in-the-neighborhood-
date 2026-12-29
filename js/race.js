@@ -1,10 +1,10 @@
 // Race mode: up to 4 octopi on one tray, each with its own tilt. Empty seats go to neighbor bots.
 // Uses the same physics as solo (one step per ball), so it never changes how the ball handles.
 import * as THREE from '../vendor/three.module.min.js';
-import { T, R, newBall, step, tiltFromStick, tilePath, autopilot } from './physics.js?v=1798518470';
-import { applyPads, crabHit } from './pads.js?v=1798518470';
-import { makeSquidge } from './squidge.js?v=1798518470';
-import { PALETTE } from './look.js?v=1798518470';
+import { T, R, newBall, step, tiltFromStick, tilePath, autopilot } from './physics.js?v=1798518510';
+import { applyPads, crabHit } from './pads.js?v=1798518510';
+import { makeSquidge } from './squidge.js?v=1798518510';
+import { PALETTE } from './look.js?v=1798518510';
 
 export const RACERS = [
   { name: 'Squidge', color: PALETTE.coral },
@@ -50,13 +50,13 @@ export function shrinkRaft(tray, radius) {
   tray.sumoR = radius;
   return changed;
 }
-// Pearl grab: a walled yard; pearls keep popping up; most pearls in 60 seconds wins.
+// Pearl grab: a walled yard with two crabs; pearls keep popping up; most pearls in 60 seconds wins.
 export const GRAB_ROWS = [
   'WWWWWWWWWWW',
   'W#o#####o#W',
-  'W#########W',
+  'W####X####W',
   'W##  #  ##W',
-  'W####o####W',
+  'WX###o####W',
   'W##  #  ##W',
   'W#########W',
   'W#o##S##o#W',
