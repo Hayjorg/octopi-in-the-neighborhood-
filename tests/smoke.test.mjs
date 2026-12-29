@@ -105,6 +105,14 @@ ok(!!board && /after 3 rounds/.test(board.textContent) && board.querySelectorAll
 const gres = G.race.results(), total = gres.reduce((a, p) => a + p.pearls, 0);
 ok(G.state.mode === 'raceDone' && total > G.tray.pearls.length && gres[0].pearls >= gres[3].pearls, `pearl grab ended at ${G.race.time.toFixed(0)} s with ${total} pearls grabbed (winner ${gres[0].name}, ${gres[0].pearls})`);
 G.go(); for (let i = 0; i < 10; i++) G.frame(1 / 60); ok(G.state.grab, 'Grab again restarts');
+// golden shell: someone grabs it, the bots chase and steal it, longest holder wins
+for (const [id, ph] of G.phones) if (id !== G.phoneOrder[0]) ph.last = -1e9;
+G.startShell(); let sf2 = 0, steals = 0;
+while (G.state.mode !== 'raceDone' && sf2++ < 60 * 70) { G.onPad({ k: 'pad', id: G.phoneOrder[0], x: 0, y: 0, vw: 0, go: 0, ht: 1, bb: 1 }); G.frame(1 / 60); if (G.race.shell.holder && G.race.shell.cool > 1.1) steals++; }
+const sres2 = G.race.results(), held = sres2.reduce((a, p) => a + p.shellT, 0);
+ok(G.state.mode === 'raceDone' && held > 40 && sres2[0].shellT >= sres2[3].shellT, `golden shell ended: held ${held.toFixed(0)} s in total, winner ${sres2[0].name} with ${sres2[0].shellT.toFixed(0)} s, about ${Math.round(steals / 12)} steals`);
+ok(/held it/.test(w.document.getElementById('pText').textContent), 'golden shell results show how long each held it');
+G.go(); for (let i = 0; i < 10; i++) G.frame(1 / 60); ok(G.state.shell && G.state.race, 'Shell again restarts');
 ok(rendered > 100, `rendered ${rendered} frames`);
 ok(errors.length === 0, 'no page errors ' + errors.join('; '));
 process.exit(fails ? 1 : 0);

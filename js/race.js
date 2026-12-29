@@ -1,10 +1,10 @@
 // Race mode: up to 4 octopi on one tray, each with its own tilt. Empty seats go to neighbor bots.
 // Uses the same physics as solo (one step per ball), so it never changes how the ball handles.
 import * as THREE from '../vendor/three.module.min.js';
-import { T, R, newBall, step, tiltFromStick, tilePath, autopilot } from './physics.js?v=1798518973';
-import { applyPads, crabHit } from './pads.js?v=1798518973';
-import { makeSquidge } from './squidge.js?v=1798518973';
-import { PALETTE } from './look.js?v=1798518973';
+import { T, R, newBall, step, tiltFromStick, tilePath, autopilot } from './physics.js?v=1798519082';
+import { applyPads, crabHit } from './pads.js?v=1798519082';
+import { makeSquidge } from './squidge.js?v=1798519082';
+import { PALETTE } from './look.js?v=1798519082';
 
 export const RACERS = [
   { name: 'Squidge', color: PALETTE.coral },
@@ -64,6 +64,34 @@ export const GRAB_ROWS = [
 ];
 export const GRAB_TIME = 60;
 export const SHRINK_EVERY = 9, WAVE_EVERY = 5;
+// Golden shell: one shell in a walled yard. Grab it, hold it as long as you can; bump the holder to steal it.
+export const SHELL_TIME = 60;
+export const SHELL_ROWS = [
+  'WWWWWWWWWWW',
+  'W#########W',
+  'W##B###B##W',
+  'W#########W',
+  'W####S####W',
+  'W#########W',
+  'W##B###B##W',
+  'W#########W',
+  'WWWWWWWWWWW',
+];
+// a shell bot: chase the shell or whoever has it; with the shell, run from the nearest octopus
+export function shellBot(p, players, shell, tray) {
+  const b = p.ball; let tx, tz;
+  if (shell.holder === p) {
+    let foe = null, best = 1e9;
+    for (const o of players) { if (o === p) continue; const d = Math.hypot(o.ball.p.x - b.p.x, o.ball.p.z - b.p.z); if (d < best) { best = d; foe = o; } }
+    const m = (tray.W - 1) / 2 * T, mz = (tray.H - 1) / 2 * T;
+    const ax = b.p.x - foe.ball.p.x, az = b.p.z - foe.ball.p.z, al = Math.hypot(ax, az) || 1;
+    tx = b.p.x + ax / al * 3 + (m - b.p.x) * 0.35; tz = b.p.z + az / al * 3 + (mz - b.p.z) * 0.35; // away, but not into a corner
+  } else if (shell.holder) { tx = shell.holder.ball.p.x; tz = shell.holder.ball.p.z; }
+  else { tx = shell.x; tz = shell.z; }
+  const dx = tx - b.p.x, dz = tz - b.p.z, d = Math.hypot(dx, dz) || 1, want = Math.min(4.5, d * 1.5);
+  const vx = dx / d * want - b.v.x, vz = dz / d * want - b.v.z;
+  return { x: Math.max(-1, Math.min(1, vx * 0.35)), y: Math.max(-1, Math.min(1, -vz * 0.35)) };
+}
 // how fast neighbor bots are, by the Neighbors setting
 export const SKILL = { easy: [0.5, 0.72], normal: [0.68, 0.95], tricky: [0.9, 1.1] };
 // move a collected pearl to a random floor tile away from everyone
@@ -122,19 +150,20 @@ export function makeRace({ inner }) {
     const tag = nameTag(r.color); group.add(ballG, pod, tag);
     return { i, ...r, ballG, pod, sq, tag, ball: null, cp: null, done: false, place: 0, pearls: 0, human: false, bot: {}, botSpeed: 1, lastV: new THREE.Vector3() };
   });
+  const shell = { holder: null, x: 0, z: 0, cool: 0 };
   let tray = null, path = [], t = 0, places = 0, firstHome = 0, mode = 'race', alive = 0, shrinkT = 0, warned = false, waveT = 0, waves = 0;
   const v = new THREE.Vector3(), q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
 
   function start(tr, humans, how = 'race', skill = 'normal') {
     const [lo, hi] = SKILL[skill] || SKILL.normal;
-    mode = how; tray = tr; shrinkT = SHRINK_EVERY; warned = false; waveT = WAVE_EVERY; waves = 0; path = mode === 'race' ? tilePath(tray) : []; t = 0; places = 0; firstHome = 0; group.visible = true; alive = players.length;
+    mode = how; tray = tr; shell.holder = null; shell.cool = 0; shell.x = tr.start.x; shell.z = tr.start.z - 2 * T; shrinkT = SHRINK_EVERY; warned = false; waveT = WAVE_EVERY; waves = 0; path = mode === 'race' ? tilePath(tray) : []; t = 0; places = 0; firstHome = 0; group.visible = true; alive = players.length;
     const s = tray.start;
     players.forEach((p, i) => {
       tray.checkpointAt = null; p.ball = newBall(tray); p.cp = null;
       if (mode === 'grab') { p.ball.p.x = s.x + (i - 1.5) * 1.2; p.ball.p.z = s.z; }
       else if (mode === 'sumo') { const a = i * Math.PI / 2 + Math.PI / 4, r = (tray.sumoR - 1.2) * T; p.ball.p.x = s.x + Math.cos(a) * r; p.ball.p.z = s.z + Math.sin(a) * r; }
       else { p.ball.p.x = s.x + (i % 2 ? 0.6 : -0.6); p.ball.p.z = s.z + (i < 2 ? -0.5 : 0.6); } // a little starting grid
-      p.out = false;
+      p.out = false; p.shellT = 0;
       p.done = false; p.place = 0; p.pearls = 0; p.human = humans.includes(i);
       p.tag.userData.set(p.human ? `P${i + 1}` : p.name); p.tag.visible = true;
       p.bot = {}; p.botSpeed = lo + Math.random() * (hi - lo); p.huntBias = { easy: 2.5, normal: 0.8, tricky: -1.5 }[skill] ?? 0.8; p.catchUp = { easy: 0.12, normal: 0.08, tricky: 0.03 }[skill] ?? 0.08; // sumo: easy bots pick on each other
@@ -171,6 +200,7 @@ export function makeRace({ inner }) {
           if (p.human) st = stickFor(p.i);
           else if (mode === 'grab') { const a = grabBot(p, tray, players), k = p.botSpeed * (humanBest < 0 ? 1 : Math.max(0.55, Math.min(1.15, 1 - (p.pearls - humanBest) * p.catchUp))); st = { x: a.x * k, y: a.y * k }; }
           else if (mode === 'sumo') { const a = sumoBot(p, players, tray); st = { x: a.x * p.botSpeed, y: a.y * p.botSpeed }; }
+          else if (mode === 'shell') { const a = shellBot(p, players, shell, tray); st = { x: a.x * p.botSpeed, y: a.y * p.botSpeed }; }
           else { const a = autopilot(path, p.ball, p.bot); st = { x: a.sx * p.botSpeed, y: a.sy * p.botSpeed }; }
           tray.checkpointAt = p.cp;
           const e = step(tray, p.ball, tiltFromStick(st.x, st.y, 0), DT);
@@ -196,15 +226,26 @@ export function makeRace({ inner }) {
           B.ball.p.x += nx * push; B.ball.p.y += ny * push; B.ball.p.z += nz * push;
           const rv = (B.ball.v.x - A.ball.v.x) * nx + (B.ball.v.y - A.ball.v.y) * ny + (B.ball.v.z - A.ball.v.z) * nz;
           if (rv < 0) {
+            const aIn = A.ball.v.x * nx + A.ball.v.z * nz, bIn = -(B.ball.v.x * nx + B.ball.v.z * nz); // how hard each charged in, before the bounce
             const j = -rv * (mode === 'sumo' ? 1.35 : 0.95); // sumo shoves harder
             A.ball.v.x -= nx * j; A.ball.v.y -= ny * j; A.ball.v.z -= nz * j;
             B.ball.v.x += nx * j; B.ball.v.y += ny * j; B.ball.v.z += nz * j;
             A.sq.splat(0.5); B.sq.splat(0.5);
+            if (mode === 'shell' && shell.holder && shell.cool <= 0 && -rv > 1.2 && (A === shell.holder || B === shell.holder)) {
+              const thief = A === shell.holder ? B : A;
+              // only a ram steals it: the thief has to be the one charging in, not someone the holder ran into
+              if ((thief === A ? aIn : bIn) > (thief === A ? bIn : aIn)) { ev.push({ k: 'shellSteal', p: thief, from: shell.holder }); shell.holder = thief; shell.cool = 1.2; }
+            }
             if (-rv > 2) ev.push({ k: 'clonk', v: -rv, humans: A.human || B.human, a: A, b: B });
           }
         }
       }
       tray.checkpointAt = null;
+      if (mode === 'shell') {
+        shell.cool = Math.max(0, shell.cool - dt);
+        if (shell.holder) { shell.holder.shellT += dt; shell.x = shell.holder.ball.p.x; shell.z = shell.holder.ball.p.z; }
+        else for (const p of players) if (Math.hypot(p.ball.p.x - shell.x, p.ball.p.z - shell.z) < 0.9 && p.ball.p.y < 1.2) { shell.holder = p; shell.cool = 1; ev.push({ k: 'shellGet', p }); break; }
+      }
     }
     // meshes
     for (const p of players) {
@@ -221,7 +262,7 @@ export function makeRace({ inner }) {
     return ev;
   }
   return {
-    start, stop, update, players,
+    start, stop, update, players, shell,
     get time() { return t; },
     get mode() { return mode; },
     // race: over when every player is home, 30 s after the first gets home, or at 2 minutes
@@ -229,11 +270,13 @@ export function makeRace({ inner }) {
     get over() {
       if (!tray) return false;
       if (mode === 'grab') return t >= GRAB_TIME;
+      if (mode === 'shell') return t >= SHELL_TIME;
       if (mode === 'sumo') return alive <= 1 || players.every(p => p.done || !p.human) || t > 120;
       return players.every(p => p.done || !p.human) || (firstHome && t - firstHome > 30) || t > 120;
     },
     crown() {
       if (mode === 'grab') { players.slice().sort((a, b) => b.pearls - a.pearls).forEach((p, i) => { p.place = i + 1; }); return; }
+      if (mode === 'shell') { players.slice().sort((a, b) => b.shellT - a.shellT).forEach((p, i) => { p.place = i + 1; }); return; }
       if (mode !== 'sumo') return;
       const m = (tray.W - 1) / 2 * T;
       players.filter(p => !p.done).sort((a, b) => Math.hypot(a.ball.p.x - m, a.ball.p.z - m) - Math.hypot(b.ball.p.x - m, b.ball.p.z - m)).forEach((p, i) => { p.place = i + 1; });
