@@ -1,16 +1,16 @@
 // Octopi in the Neighborhood: the big-screen game. Tilt the tray, roll Squidge home.
 import * as THREE from '../vendor/three.module.min.js';
-import { mat, PALETTE } from './look.js?v=1798519153';
-import { LEVELS } from './levels.js?v=1798519153';
-import { T, R, buildTray, newBall, step, tiltFromStick } from './physics.js?v=1798519153';
-import { makeSquidge } from './squidge.js?v=1798519153';
-import { joinRoom, canPair, makeCode } from './net.js?v=1798519153';
-import { tiltReader, lockScreen } from './tilt.js?v=1798519153';
-import { makeJuice } from './juice.js?v=1798519153';
-import { makeQuirks, HATS, HAT_PRICE } from './quirks.js?v=1798519153';
-import { findPads, applyPads, padMeshes, animatePads, findCrabs, moveCrabs, crabHit, crabMeshes, animateCrabs } from './pads.js?v=1798519153';
-import { makeSound } from './sound.js?v=1798519153';
-import { makeRace, RACERS, sumoRows, shrinkRaft, GRAB_ROWS, GRAB_TIME, SHELL_ROWS, SHELL_TIME } from './race.js?v=1798519153';
+import { mat, PALETTE } from './look.js?v=1798519346';
+import { LEVELS } from './levels.js?v=1798519346';
+import { T, R, buildTray, newBall, step, tiltFromStick } from './physics.js?v=1798519346';
+import { makeSquidge } from './squidge.js?v=1798519346';
+import { joinRoom, canPair, makeCode } from './net.js?v=1798519346';
+import { tiltReader, lockScreen } from './tilt.js?v=1798519346';
+import { makeJuice } from './juice.js?v=1798519346';
+import { makeQuirks, HATS, HAT_PRICE } from './quirks.js?v=1798519346';
+import { findPads, applyPads, padMeshes, animatePads, findCrabs, moveCrabs, crabHit, crabMeshes, animateCrabs } from './pads.js?v=1798519346';
+import { makeSound } from './sound.js?v=1798519346';
+import { makeRace, RACERS, sumoRows, shrinkRaft, GRAB_ROWS, GRAB_TIME, SHELL_ROWS, SHELL_TIME } from './race.js?v=1798519346';
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -650,7 +650,7 @@ function raceFrame(dt) {
   goldShell.visible = !!state.shell;
   if (state.shell) {
     const sh = race.shell, h = sh.holder, tt = performance.now() / 1000;
-    goldShell.position.set(sh.x, (h ? h.ball.p.y + 0.85 : 0.45) + Math.sin(tt * 3) * 0.08, sh.z); goldShell.rotation.y = tt * 1.5;
+    goldShell.position.set(sh.x, (h ? h.ball.p.y + 1.85 : 0.45) + Math.sin(tt * 3) * 0.08, sh.z); goldShell.scale.setScalar(h ? 1.5 : 1.3); // above the name tag, so everyone can see who has it goldShell.rotation.y = tt * 1.5;
     const left = Math.max(0, SHELL_TIME - race.time); $('hTime').textContent = Math.ceil(left); $('hTime').classList.toggle('low', left <= 10);
     if (state.mode === 'play' && left <= 10 && Math.ceil(left) !== state.lastTick) { state.lastTick = Math.ceil(left); sfx.tick(); }
     $('hPearls').parentElement.hidden = true;
