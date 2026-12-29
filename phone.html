@@ -51,6 +51,7 @@ button.link{background:none;min-height:0;padding:4px 0;font-size:14px;font-weigh
   <section id="playCard" hidden>
     <div class="row"><span id="status">Connecting…</span><span class="small" id="delay"></span><b id="seat"></b></div>
     <div id="info" class="info" aria-live="polite"></div>
+    <p class="small" id="note" hidden></p>
     <div class="card coach" id="coach" hidden aria-live="polite">
       <div class="steps" id="cSteps"><span></span><span></span><span></span><span></span><span></span></div>
       <b id="cTitle"></b><p id="cText"></p><div class="meter"><i id="cBar"></i></div>
@@ -78,8 +79,8 @@ button.link{background:none;min-height:0;padding:4px 0;font-size:14px;font-weigh
   </section>
 </main>
 <script type="module">
-import { joinRoom, canPair } from './js/net.js?v=1798518583';
-import { tiltReader, lockScreen } from './js/tilt.js?v=1798518583';
+import { joinRoom, canPair } from './js/net.js?v=1798518924';
+import { tiltReader, lockScreen } from './js/tilt.js?v=1798518924';
 {
   const $ = id => document.getElementById(id);
   const store = { get(k, d) { try { const v = localStorage.getItem('octopi.pad.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('octopi.pad.' + k, JSON.stringify(v)); } catch (e) {} } };
@@ -96,13 +97,15 @@ import { tiltReader, lockScreen } from './js/tilt.js?v=1798518583';
   $('fy').onchange = e => { tilt.flipY = e.target.checked; saveTilt(); };
   const fromHash = (location.hash.slice(1) || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
   $('code').value = fromHash || store.get('code', '');
-  let room = null, vw = 0, go = 0, ht = 0, bb = 0, ps = 0, stick = null, useStick = false, lastTv = 0, rtt = 0, code = '';
+  let room = null, vw = 0, go = 0, ht = 0, bb = 0, ps = 0, stick = null, useStick = false, lastTv = -Infinity, rtt = 0, code = '';
   const vib = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} };
 
   $('join').onclick = async () => {
+    if (room) return; // already joining or joined
     code = $('code').value.toUpperCase().replace(/[^A-Z]/g, '');
     if (code.length !== 4) { $('joinMsg').textContent = 'The code is 4 letters.'; return; }
     if (!canPair()) { $('joinMsg').textContent = 'Open this page from the game\'s GitHub link to pair.'; return; }
+    $('join').disabled = true;
     store.set('code', code);
     lockScreen(tilt.hold); // full screen and stop the screen turning by itself, where the phone allows it
     const ok = await tilt.start();
@@ -110,7 +113,7 @@ import { tiltReader, lockScreen } from './js/tilt.js?v=1798518583';
     $('joinMsg').textContent = '';
     $('joinCard').hidden = true; $('playCard').hidden = false;
     $('stickBtn').textContent = useStick ? 'Use tilt' : 'Use thumb stick';
-    if (!ok) $('status').textContent = 'No tilt data from this browser, so the thumb stick is on.';
+    if (!ok) { $('note').textContent = 'No tilt data from this browser, so the thumb stick is on.'; $('note').hidden = false; }
     try { await navigator.wakeLock?.request('screen'); } catch (e) {}
     room = joinRoom(code, 'pad', onTv, () => {});
     if (!store.get('coached', false)) showCoach(0);
@@ -161,7 +164,7 @@ import { tiltReader, lockScreen } from './js/tilt.js?v=1798518583';
   $('cSkip').onclick = () => showCoach(-1);
   $('tips').onclick = () => showCoach(0);
   $('stickBtn').onclick = async () => {
-    if (useStick) { const ok = await tilt.start(); if (!ok) return; useStick = false; } else useStick = true;
+    if (useStick) { const ok = await tilt.start(); if (!ok) return; useStick = false; $('note').hidden = true; } else useStick = true;
     $('stickBtn').textContent = useStick ? 'Use tilt' : 'Use thumb stick';
   };
   const pad = $('pad'), dot = $('dot');

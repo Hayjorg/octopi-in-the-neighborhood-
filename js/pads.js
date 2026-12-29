@@ -8,8 +8,8 @@
 //   +        bonus clock: grab it for 5 more seconds
 //   X        crab: scuttles side to side along its row and pinches you away
 import * as THREE from '../vendor/three.module.min.js';
-import { T } from './physics.js?v=1798518583';
-import { mat, PALETTE } from './look.js?v=1798518583';
+import { T } from './physics.js?v=1798518924';
+import { mat, PALETTE } from './look.js?v=1798518924';
 
 const DIRS = { '^': [0, -1], 'v': [0, 1], '<': [-1, 0], '>': [1, 0] };
 export const BOOST_SPEED = 10.5, SPRING_UP = 7, SPRING_MIN_RUN = 4.2, SPRING_MAX_RUN = 5;
@@ -37,7 +37,8 @@ export function applyPads(pads, b, dt) {
   let fired = null;
   for (const pd of pads) {
     const dx = b.p.x - pd.x, dz = b.p.z - pd.z;
-    if (Math.abs(dx) > T / 2 || Math.abs(dz) > T / 2) continue;
+    const lim = pd.kind === 'whirl' ? WHIRL_R : T / 2; // whirlpools reach a little past their tile, as a circle
+    if (Math.abs(dx) > lim || Math.abs(dz) > lim) continue;
     if (pd.kind === 'kelp') { const k = 1 - 2.6 * dt; b.v.x *= k; b.v.z *= k; continue; }
     if (pd.kind === 'ice') { const k = 1 / (1 - FLOOR_FRICTION * dt); b.v.x *= k; b.v.z *= k; continue; }
     if (pd.kind === 'whirl') {
@@ -102,7 +103,7 @@ export function moveCrabs(crabs, dt) {
 export const CRAB_R = 0.4;
 // a ball touching a crab gets pushed straight away from it; returns the crab, if any
 export function crabHit(crabs, b) {
-  if (b.p.y > 1.2) return null;
+  if (b.p.y > 1.2 || b.p.y < 0) return null; // no pinching a ball that's already falling
   for (const cr of crabs) {
     const dx = b.p.x - cr.x, dz = b.p.z - cr.z, d = Math.hypot(dx, dz), min = 0.5 + CRAB_R;
     if (d >= min || d < 1e-6) continue;

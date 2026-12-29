@@ -49,4 +49,7 @@ for (let i = 0; i < 600; i++) moveCrabs(crabs, 1 / 60);
 ok(crabs.length === 4 && crabs.every(c => c.x >= c.min && c.x <= c.max && c.max > c.min), 'four crabs stay on their rows');
 const cr = crabs[0], hb = newBall(cc); hb.p.x = cr.x + 0.5; hb.p.z = cr.z; hb.v.x = -2;
 ok(crabHit(crabs, hb) === cr && hb.v.x >= 4.4, 'a crab pinches the ball away');
+const edge = newBall(cove); edge.p.x = wp.x + 1.1; edge.p.z = wp.z; edge.v.x = 0; applyPads(cp, edge, 1 / 120);
+ok(Math.abs(edge.v.z) > 0, 'a whirlpool pulls at its round edge, past its tile');
+const sink = newBall(cc); sink.p.x = crabs[1].x + 0.5; sink.p.z = crabs[1].z; sink.p.y = -2; ok(crabHit(crabs, sink) === null, 'crabs leave a falling ball alone');
 process.exit(fails ? 1 : 0);
