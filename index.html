@@ -16,6 +16,8 @@ html,body{margin:0;height:100%;background:var(--deep);color:var(--ink);font:16px
 canvas{display:block;width:100vw;height:100vh;touch-action:none}
 button,select{font:inherit;color:inherit}
 button{min-height:44px;padding:6px 18px;border-radius:999px;border:0;background:var(--coral);color:#2b0d08;font-weight:800;cursor:pointer}
+.seats{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.seat{border-radius:999px;padding:2px 12px;font-weight:700;font-size:14px;border:2px dashed rgba(255,255,255,.35);opacity:.7}.seat.on{border:2px solid var(--c);background:var(--c);color:#1b1b1b;opacity:1}
+.alllink{display:inline-block;margin:6px 0;color:var(--ink);opacity:.8;font-weight:700}
 button.quiet{background:rgba(255,255,255,.14);color:var(--ink);font-weight:600}
 button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--sand);outline-offset:2px}
 #hud{position:fixed;inset:0 0 auto 0;display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:12px 16px;pointer-events:none}
@@ -126,6 +128,7 @@ button small{display:block;font-weight:500;font-size:13px;opacity:.85;line-heigh
         <div id="pUrl"></div>
       </div>
     </div>
+  <div class="seats" id="pSeats"></div>
 </section>
 
 <div id="settings" hidden>
@@ -145,6 +148,7 @@ button small{display:block;font-weight:500;font-size:13px;opacity:.85;line-heigh
     <h1 id="pTitle">Octopi in the Neighborhood</h1>
     <p id="pText">Loading the neighborhood…</p>
     <div class="btns"><button id="go">Play</button><button class="quiet" id="raceBtn">Race (up to 4 players)</button><button class="quiet" id="sumoBtn">Sumo raft</button><button class="quiet" id="grabBtn">Pearl grab</button><button class="quiet" id="shellBtn" hidden>Golden shell</button><button class="quiet" id="trayBtn" hidden>Pick a tray</button><button class="quiet" id="shopBtn" hidden>Hat shop</button><button class="quiet" id="menuBtn" hidden>Menu</button></div>
+    <a class="alllink" href="../paper-lift/night.html">All games</a>
     <div id="tiltRow"><button id="tiltBtn">Play by tilting this phone</button><button class="quiet" id="recBtn" hidden>Recenter</button><span class="small" id="tiltMsg"></span></div>
     <div class="how" id="how">
       <div><b>Roll</b>Arrow keys or WASD, a gamepad stick, or drag on the screen</div>
@@ -158,7 +162,7 @@ button small{display:block;font-weight:500;font-size:13px;opacity:.85;line-heigh
 </div>
 
 <script src="vendor/qrcode.js"></script>
-<script type="module" src="js/game.js?v=1798600946"></script>
+<script type="module" src="js/game.js?v=1798601374"></script>
 <script>if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.claude) navigator.serviceWorker.register('sw.js').catch(() => {});</script>
 </body>
 </html>

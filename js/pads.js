@@ -8,8 +8,8 @@
 //   +        bonus clock: grab it for 5 more seconds
 //   X        crab: scuttles side to side along its row and pinches you away
 import * as THREE from '../vendor/three.module.min.js';
-import { T } from './physics.js?v=1798600946';
-import { mat, PALETTE } from './look.js?v=1798600946';
+import { T } from './physics.js?v=1798601374';
+import { mat, PALETTE } from './look.js?v=1798601374';
 
 const DIRS = { '^': [0, -1], 'v': [0, 1], '<': [-1, 0], '>': [1, 0] };
 export const BOOST_SPEED = 10.5, SPRING_UP = 7, SPRING_MIN_RUN = 4.2, SPRING_MAX_RUN = 5;
