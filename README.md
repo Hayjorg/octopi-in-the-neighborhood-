@@ -32,3 +32,9 @@ All art and sound are made in code for this game.
 
 ## Releasing
 Run `sh tools/bump.sh` before merging a change to the game code, so phones and TVs load the new version right away instead of a cached one.
+
+## Offline
+Open the game once with internet and it keeps a copy of all its files on that device (`sw.js`, written by `tools/bump.sh`), so it loads and plays with no internet after that: solo trays on keyboard or gamepad, party modes with bots, and Play by tilting on a phone. Pairing phones to the big screen still needs internet (they meet on the pairing server).
+
+## Privacy
+No analytics, no tracking, no accounts. Progress stays in the browser. The font ships with the game, so no font request goes out. The only outside connection is the pairing server, when phones join.

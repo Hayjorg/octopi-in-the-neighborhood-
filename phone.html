@@ -8,7 +8,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <title>Octopi controller</title>
 <meta name="claude:search" content="The phone controller for Octopi in the Neighborhood: hold the phone flat like a tray and tilt it to roll the octopus ball on the big screen. Recenter, view switch, sensitivity and a thumb stick fallback.">
-<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&display=swap" rel="stylesheet">
+<link href="fonts/baloo2.css" rel="stylesheet">
 <style>
 :root{color-scheme:dark;--coral:#ff7a6b;--sand:#ffe8b0;--ink:#f4fbff;--bg:#063b4c;--card:rgba(255,255,255,.08)}
 *{box-sizing:border-box;min-width:0}
@@ -79,8 +79,8 @@ button.link{background:none;min-height:0;padding:4px 0;font-size:14px;font-weigh
   </section>
 </main>
 <script type="module">
-import { joinRoom, canPair } from './js/net.js?v=1798519346';
-import { tiltReader, lockScreen } from './js/tilt.js?v=1798519346';
+import { joinRoom, canPair } from './js/net.js?v=1798600946';
+import { tiltReader, lockScreen } from './js/tilt.js?v=1798600946';
 {
   const $ = id => document.getElementById(id);
   const store = { get(k, d) { try { const v = localStorage.getItem('octopi.pad.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('octopi.pad.' + k, JSON.stringify(v)); } catch (e) {} } };
@@ -184,7 +184,7 @@ import { tiltReader, lockScreen } from './js/tilt.js?v=1798519346';
     if (room && t - lastSend > 33) { lastSend = t; room.send({ k: 'pad', id, x: +s.x.toFixed(3), y: +s.y.toFixed(3), vw, go, ht, bb, ps }); }
     const live = t - lastTv < 2500;
     if (room) {
-      $('status').textContent = !room.up ? 'Connecting…' : live ? 'Connected to the big screen' : `Waiting for the big screen with code ${code}`;
+      $('status').textContent = !room.up ? (navigator.onLine === false ? 'No internet. Phones need internet to pair; Play by tilting works offline.' : 'Connecting…') : live ? 'Connected to the big screen' : `Waiting for the big screen with code ${code}`;
       $('delay').textContent = live && rtt ? `about ${Math.round(rtt / 2)} ms` : '';
     }
     requestAnimationFrame(loop);
