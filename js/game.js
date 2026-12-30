@@ -1,16 +1,16 @@
 // Octopi in the Neighborhood: the big-screen game. Tilt the tray, roll Squidge home.
 import * as THREE from '../vendor/three.module.min.js';
-import { mat, PALETTE } from './look.js?v=1798519346';
-import { LEVELS } from './levels.js?v=1798519346';
-import { T, R, buildTray, newBall, step, tiltFromStick } from './physics.js?v=1798519346';
-import { makeSquidge } from './squidge.js?v=1798519346';
-import { joinRoom, canPair, makeCode } from './net.js?v=1798519346';
-import { tiltReader, lockScreen } from './tilt.js?v=1798519346';
-import { makeJuice } from './juice.js?v=1798519346';
-import { makeQuirks, HATS, HAT_PRICE } from './quirks.js?v=1798519346';
-import { findPads, applyPads, padMeshes, animatePads, findCrabs, moveCrabs, crabHit, crabMeshes, animateCrabs } from './pads.js?v=1798519346';
-import { makeSound } from './sound.js?v=1798519346';
-import { makeRace, RACERS, sumoRows, shrinkRaft, GRAB_ROWS, GRAB_TIME, SHELL_ROWS, SHELL_TIME } from './race.js?v=1798519346';
+import { mat, PALETTE } from './look.js?v=1798600946';
+import { LEVELS } from './levels.js?v=1798600946';
+import { T, R, buildTray, newBall, step, tiltFromStick } from './physics.js?v=1798600946';
+import { makeSquidge } from './squidge.js?v=1798600946';
+import { joinRoom, canPair, makeCode } from './net.js?v=1798600946';
+import { tiltReader, lockScreen } from './tilt.js?v=1798600946';
+import { makeJuice } from './juice.js?v=1798600946';
+import { makeQuirks, HATS, HAT_PRICE } from './quirks.js?v=1798600946';
+import { findPads, applyPads, padMeshes, animatePads, findCrabs, moveCrabs, crabHit, crabMeshes, animateCrabs } from './pads.js?v=1798600946';
+import { makeSound } from './sound.js?v=1798600946';
+import { makeRace, RACERS, sumoRows, shrinkRaft, GRAB_ROWS, GRAB_TIME, SHELL_ROWS, SHELL_TIME } from './race.js?v=1798600946';
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -300,7 +300,7 @@ function buzz(ms, seat) { if (!room) return; const id = seat == null ? undefined
 function renderPairState() {
   if (!canPair()) return;
   const t = performance.now(), n = [...phones.values()].filter(p => t - p.last < 3000).length;
-  $('pState').textContent = !room || !room.up ? 'Connecting to the pairing server…' : n ? `${n} phone${n > 1 ? 's' : ''} connected.` : 'Ready for phones.';
+  $('pState').textContent = navigator.onLine === false && !n ? 'No internet, so phones can\'t pair right now. This phone can still play by tilting, and keyboards and gamepads work.' : !room || !room.up ? 'Connecting to the pairing server…' : n ? `${n} phone${n > 1 ? 's' : ''} connected.` : 'Ready for phones.';
 }
 
 /* ---------- game flow ---------- */
