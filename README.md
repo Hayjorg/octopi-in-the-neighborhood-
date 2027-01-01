@@ -14,6 +14,10 @@ A tilt-to-roll party game for a TV or laptop. Squidge the octopus rides inside a
 - `js/game.js` the big screen: scene, cameras, input, sound, pairing
 - `js/tilt.js` phone tilt to stick (absolute tilt, recenter, dead zone, sensitivity)
 - `js/net.js` relay room client
+- `js/look.js` the palette and toon material every model uses
+- `js/quirks.js` hats, ink blub, chatty neighbors
+- `js/race.js` race mode: up to 4 octopi, neighbor bots fill empty seats
+- `art/` style guide, prompt templates and art log
 - `vendor/` Three.js r170 (MIT) and qrcode.js (MIT)
 
 ## Tests
@@ -25,3 +29,12 @@ JSDOM_FROM=<folder with jsdom installed>/x.js node tests/smoke.test.mjs
 The smoke test boots the whole page with a fake renderer and clears all three trays with a simulated phone.
 
 All art and sound are made in code for this game.
+
+## Releasing
+Run `sh tools/bump.sh` before merging a change to the game code, so phones and TVs load the new version right away instead of a cached one.
+
+## Offline
+Open the game once with internet and it keeps a copy of all its files on that device (`sw.js`, written by `tools/bump.sh`), so it loads and plays with no internet after that: solo trays on keyboard or gamepad, party modes with bots, and Play by tilting on a phone. Pairing phones to the big screen still needs internet (they meet on the pairing server).
+
+## Privacy
+No analytics, no tracking, no accounts. Progress stays in the browser. The font ships with the game, so no font request goes out. The only outside connection is the pairing server, when phones join.

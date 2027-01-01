@@ -2,10 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+<meta name="theme-color" content="#0c6b86">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <title>Octopi controller</title>
 <meta name="claude:search" content="The phone controller for Octopi in the Neighborhood: hold the phone flat like a tray and tilt it to roll the octopus ball on the big screen. Recenter, view switch, sensitivity and a thumb stick fallback.">
-<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&display=swap" rel="stylesheet">
+<link href="fonts/baloo2.css" rel="stylesheet">
 <style>
 :root{color-scheme:dark;--coral:#ff7a6b;--sand:#ffe8b0;--ink:#f4fbff;--bg:#063b4c;--card:rgba(255,255,255,.08)}
 *{box-sizing:border-box;min-width:0}
@@ -28,6 +31,13 @@ input[type=range]{width:55%}
 input[type=checkbox]{width:24px;height:24px;accent-color:var(--coral)}
 .small{font-size:13px;opacity:.8}
 [hidden]{display:none!important}
+.turned{border:2px solid var(--sand)}
+.info{font-size:18px;font-weight:700;color:var(--sand);min-height:1.4em}
+select{font:inherit;font-size:15px;border-radius:12px;border:0;padding:6px;background:#fff;color:#063b4c;max-width:55%}
+.coach{border:2px solid var(--coral);display:grid;gap:6px}.coach b{font-size:20px;color:var(--sand)}.coach p{margin:0}
+.meter{height:10px;border-radius:8px;background:rgba(255,255,255,.12);overflow:hidden}.meter i{display:block;height:100%;width:0;background:var(--coral);transition:width .15s}
+.steps{display:flex;gap:6px}.steps span{flex:1;height:6px;border-radius:4px;background:rgba(255,255,255,.15)}.steps span.on{background:var(--sand)}
+button.link{background:none;min-height:0;padding:4px 0;font-size:14px;font-weight:600;color:var(--ink);text-decoration:underline;opacity:.8}
 </style>
 </head>
 <body>
@@ -39,67 +49,122 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--coral)}
     <p class="small" id="joinMsg"></p>
   </section>
   <section id="playCard" hidden>
-    <div class="row"><span id="status">Connecting…</span><span class="small" id="delay"></span></div>
+    <div class="row"><span id="status">Connecting…</span><span class="small" id="delay"></span><b id="seat"></b></div>
+    <div id="info" class="info" aria-live="polite"></div>
+    <p class="small" id="note" hidden></p>
+    <div class="card coach" id="coach" hidden aria-live="polite">
+      <div class="steps" id="cSteps"><span></span><span></span><span></span><span></span><span></span></div>
+      <b id="cTitle"></b><p id="cText"></p><div class="meter"><i id="cBar"></i></div>
+      <div class="row"><button class="quiet" id="cNext" hidden>Got it</button><button class="link" id="cSkip">Skip tips</button></div>
+    </div>
+    <div class="card turned" id="turned" hidden role="status"><b>The screen turned.</b> Steering hasn't changed. Tap Recenter if you want to steer the new way.</div>
     <div id="pad" aria-label="Tilt view; drag here to steer with your thumb"><div class="ring"></div><div id="dot"></div></div>
     <div class="grid" style="margin-top:10px">
       <button id="rec">Recenter</button>
       <button class="quiet" id="go">Play / next</button>
       <button class="quiet" id="view">Switch view</button>
       <button class="quiet" id="stickBtn">Use thumb stick</button>
+      <button class="quiet" id="hat">Swap hat</button>
+      <button class="quiet" id="blub">Blub!</button>
+      <button class="quiet" id="pause">Pause</button>
+      <button class="quiet" id="tips">Show tips</button>
     </div>
     <div class="card" style="margin-top:10px;display:grid;gap:8px">
       <label for="sens">Tilt needed for full roll <input id="sens" type="range" min="10" max="40" step="1"><span id="sensOut"></span></label>
+      <label for="hold">How you hold it <select id="hold"><option value="auto">Any way (set by Recenter)</option><option value="upright">Upright</option><option value="sideways">Sideways</option><option value="sideways2">Sideways, other way</option></select></label>
       <label for="fx">Flip left and right <input id="fx" type="checkbox"></label>
       <label for="fy">Flip forward and back <input id="fy" type="checkbox"></label>
     </div>
-    <p class="small">The phone senses how it's tilted. Hold it flat, screen up, in landscape, and tap Recenter whenever the ball drifts on a flat tray.</p>
+    <p class="small">The phone senses how it's tilted. Hold it flat, screen up, upright or sideways, and tap Recenter whenever the ball drifts on a flat tray. Recenter also sets which way is forward, so turning the screen never flips your steering.</p>
   </section>
 </main>
 <script type="module">
-import { joinRoom, canPair } from './js/net.js';
-import { tiltReader } from './js/tilt.js';
+import { joinRoom, canPair } from './js/net.js?v=1798821061';
+import { tiltReader, lockScreen } from './js/tilt.js?v=1798821061';
 {
   const $ = id => document.getElementById(id);
   const store = { get(k, d) { try { const v = localStorage.getItem('octopi.pad.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('octopi.pad.' + k, JSON.stringify(v)); } catch (e) {} } };
   const id = store.get('id', null) || Math.random().toString(36).slice(2, 12); store.set('id', id);
   const tilt = tiltReader();
   Object.assign(tilt, store.get('tilt', {}));
+  $('hold').value = tilt.hold || 'auto';
+  tilt.onTurn = () => { $('turned').hidden = false; vib([30, 60, 30]); };
   $('sens').value = tilt.sens; $('sensOut').textContent = tilt.sens + '°'; $('fx').checked = !!tilt.flipX; $('fy').checked = !!tilt.flipY;
-  const saveTilt = () => store.set('tilt', { sens: tilt.sens, flipX: tilt.flipX, flipY: tilt.flipY });
+  const saveTilt = () => store.set('tilt', { sens: tilt.sens, flipX: tilt.flipX, flipY: tilt.flipY, hold: tilt.hold });
   $('sens').oninput = e => { tilt.sens = +e.target.value; $('sensOut').textContent = tilt.sens + '°'; saveTilt(); };
   $('fx').onchange = e => { tilt.flipX = e.target.checked; saveTilt(); };
+  $('hold').onchange = e => { tilt.setHold(e.target.value); saveTilt(); $('turned').hidden = true; lockScreen(tilt.hold); vib(15); };
   $('fy').onchange = e => { tilt.flipY = e.target.checked; saveTilt(); };
   const fromHash = (location.hash.slice(1) || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
   $('code').value = fromHash || store.get('code', '');
-  let room = null, vw = 0, go = 0, stick = null, useStick = false, lastTv = 0, rtt = 0, code = '';
+  let room = null, vw = 0, go = 0, ht = 0, bb = 0, ps = 0, stick = null, useStick = false, lastTv = -Infinity, rtt = 0, code = '';
   const vib = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} };
 
   $('join').onclick = async () => {
+    if (room) return; // already joining or joined
     code = $('code').value.toUpperCase().replace(/[^A-Z]/g, '');
     if (code.length !== 4) { $('joinMsg').textContent = 'The code is 4 letters.'; return; }
     if (!canPair()) { $('joinMsg').textContent = 'Open this page from the game\'s GitHub link to pair.'; return; }
+    $('join').disabled = true;
     store.set('code', code);
+    lockScreen(tilt.hold); // full screen and stop the screen turning by itself, where the phone allows it
     const ok = await tilt.start();
     useStick = !ok;
     $('joinMsg').textContent = '';
     $('joinCard').hidden = true; $('playCard').hidden = false;
     $('stickBtn').textContent = useStick ? 'Use tilt' : 'Use thumb stick';
-    if (!ok) $('status').textContent = 'No tilt data from this browser, so the thumb stick is on.';
+    if (!ok) { $('note').textContent = 'No tilt data from this browser, so the thumb stick is on.'; $('note').hidden = false; }
     try { await navigator.wakeLock?.request('screen'); } catch (e) {}
     room = joinRoom(code, 'pad', onTv, () => {});
+    if (!store.get('coached', false)) showCoach(0);
     setInterval(() => { if (room) room.send({ k: 'ping', id, t: performance.now() }); }, 1500);
     loop();
   };
   function onTv(m) {
-    if (m.k === 'tv') lastTv = performance.now();
+    if (m.k === 'tv') { lastTv = performance.now();
+      if (typeof m.info === 'string') $('info').textContent = m.info.slice(0, 80);
+      $('pause').textContent = m.paused ? 'Resume' : 'Pause';
+      if (Array.isArray(m.seats)) { const n = m.seats.indexOf(id), names = ['Squidge (coral)', 'Mint', 'Lemon', 'Grape'];
+        $('seat').textContent = n >= 0 && n < 4 ? `You are player ${n + 1}: ${names[n]}` : 'Watching: 4 players already';
+        const colors = ['#ff7a6b', '#00f5d4', '#fee440', '#9b5de5']; if (n >= 0 && n < 4) { document.documentElement.style.setProperty('--coral', colors[n]); $('dot').style.background = `radial-gradient(circle at 35% 30%,#fff 0,#e6fbff 30%,${colors[n]} 31%,${colors[n]} 60%,#e6fbff 61%)`; } } }
     if (m.k === 'pong' && m.id === id && Number.isFinite(m.t)) rtt = performance.now() - m.t;
-    if (m.k === 'buzz' && Number.isFinite(m.ms)) vib(Math.min(400, m.ms));
+    if (m.k === 'buzz' && Number.isFinite(m.ms) && (!m.id || m.id === id)) vib(Math.min(400, m.ms)); // buzzes meant for this phone or for everyone
   }
-  $('rec').onclick = () => { tilt.recenter(); vib(15); };
+  $('rec').onclick = () => { tilt.recenter(); $('turned').hidden = true; vib(15); if (coachStep === 0) showCoach(1); };
   $('view').onclick = () => { vw++; vib(15); };
   $('go').onclick = () => { go++; vib(15); };
+  $('hat').onclick = () => { ht++; vib(15); };
+  $('blub').onclick = () => { bb++; vib([20, 40, 60]); };
+  $('pause').onclick = () => { ps++; vib(15); };
+  /* ---------- first-time tips: a short walk-through that checks each tilt for real ---------- */
+  const COACH = [
+    { t: 'Hold it like a tray', tilt: 'Rest the phone flat, screen up, then tap Recenter.', stick: 'Your thumb steers on the blue pad. Tap Recenter to start.', done: () => false },
+    { t: 'Roll forward', tilt: 'Tip the top edge down a little.', stick: 'Drag your thumb up.', done: s => s.y > 0.55 },
+    { t: 'Roll left', tilt: 'Tip the left edge down.', stick: 'Drag your thumb left.', done: s => s.x < -0.55 },
+    { t: 'Roll right', tilt: 'Tip the right edge down.', stick: 'Drag your thumb right.', done: s => s.x > 0.55 },
+    { t: "You've got it!", tilt: 'Small tilts roll slowly, big tilts roll fast. Tap Recenter any time the ball drifts.', stick: 'Small drags roll slowly, big drags roll fast.', done: () => false, last: true },
+  ];
+  let coachStep = -1, coachHold = 0;
+  function showCoach(i) {
+    coachStep = i; coachHold = 0;
+    if (i < 0 || i >= COACH.length) { $('coach').hidden = true; coachStep = -1; store.set('coached', true); return; }
+    const c = COACH[i]; $('coach').hidden = false;
+    $('cTitle').textContent = c.t; $('cText').textContent = useStick ? c.stick : c.tilt; $('cBar').style.width = '0%';
+    $('cNext').hidden = !c.last; $('cBar').parentElement.hidden = !!c.last || i === 0;
+    [...$('cSteps').children].forEach((el, k) => el.classList.toggle('on', k <= i));
+  }
+  function coachTick(s, dt) {
+    if (coachStep < 0) return;
+    const c = COACH[coachStep];
+    coachHold = c.done(s) ? coachHold + dt : Math.max(0, coachHold - dt * 2);
+    $('cBar').style.width = Math.min(100, coachHold / 0.5 * 100) + '%';
+    if (coachHold >= 0.5) { vib(30); showCoach(coachStep + 1); }
+  }
+  $('cNext').onclick = () => showCoach(-1);
+  $('cSkip').onclick = () => showCoach(-1);
+  $('tips').onclick = () => showCoach(0);
   $('stickBtn').onclick = async () => {
-    if (useStick) { const ok = await tilt.start(); if (!ok) return; useStick = false; } else useStick = true;
+    if (useStick) { const ok = await tilt.start(); if (!ok) return; useStick = false; $('note').hidden = true; } else useStick = true;
     $('stickBtn').textContent = useStick ? 'Use tilt' : 'Use thumb stick';
   };
   const pad = $('pad'), dot = $('dot');
@@ -109,21 +174,23 @@ import { tiltReader } from './js/tilt.js';
   pad.addEventListener('pointermove', move);
   const up = e => { if (stick && e.pointerId === stick.id) stick = null; };
   pad.addEventListener('pointerup', up); pad.addEventListener('pointercancel', up);
-  let lastSend = 0;
+  let lastSend = 0, lastT = performance.now();
   function loop() {
-    const t = performance.now();
+    const t = performance.now(), dt = Math.min(0.1, (t - lastT) / 1000); lastT = t;
     const s = useStick ? (stick ? { x: stick.x, y: stick.y } : { x: 0, y: 0 }) : tilt.read();
     const r = pad.getBoundingClientRect(), k = Math.min(r.width, r.height) * 0.35;
     dot.style.transform = `translate(${s.x * k}px, ${-s.y * k}px)`;
-    if (room && t - lastSend > 33) { lastSend = t; room.send({ k: 'pad', id, x: +s.x.toFixed(3), y: +s.y.toFixed(3), vw, go }); }
+    coachTick(s, dt);
+    if (room && t - lastSend > 33) { lastSend = t; room.send({ k: 'pad', id, x: +s.x.toFixed(3), y: +s.y.toFixed(3), vw, go, ht, bb, ps }); }
     const live = t - lastTv < 2500;
     if (room) {
-      $('status').textContent = !room.up ? 'Connecting…' : live ? 'Connected to the big screen' : `Waiting for the big screen with code ${code}`;
+      $('status').textContent = !room.up ? (navigator.onLine === false ? 'No internet. Phones need internet to pair; Play by tilting works offline.' : 'Connecting…') : live ? 'Connected to the big screen' : `Waiting for the big screen with code ${code}`;
       $('delay').textContent = live && rtt ? `about ${Math.round(rtt / 2)} ms` : '';
     }
     requestAnimationFrame(loop);
   }
 }
 </script>
+<script>if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.claude) navigator.serviceWorker.register('sw.js').catch(() => {});</script>
 </body>
 </html>

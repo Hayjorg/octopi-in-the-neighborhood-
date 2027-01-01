@@ -58,9 +58,11 @@ export function easeTilt(cur, target, dt) {
 }
 
 // Rolling resistance on the floor. Downhill motion only gets ROLL_DRAG, so even a tiny tilt starts the ball.
-function rollResist(v, tilt, dt) {
+// No grip or settling on slick spots: ice ('i' tiles, where pads.js also cancels ROLL_DRAG) and whirlpools.
+function rollResist(v, tilt, dt, slick) {
   const k = 1 - ROLL_DRAG * dt, a = Math.hypot(tilt.x, tilt.z);
   v.x *= k; v.z *= k;
+  if (slick) return;
   let dx = 0, dz = 0; // downhill part of the velocity; none on a flat tray
   if (a > FLAT) {
     const ux = tilt.x / a, uz = tilt.z / a, down = Math.max(0, v.x * ux + v.z * uz);
@@ -138,7 +140,7 @@ export function step(tray, b, tilt, dt) {
     ev.post = Math.max(ev.post, kick);
   }
   // rolling resistance on the floor, a little air drag otherwise
-  if (b.grounded) rollResist(b.v, tilt, dt);
+  if (b.grounded) rollResist(b.v, tilt, dt, (tray.rows[r0] || '')[c0] === 'i' || b.inWhirl);
   else { b.v.x *= 1 - 0.05 * dt; b.v.z *= 1 - 0.05 * dt; }
 
   if (b.p.y > -0.5) {
