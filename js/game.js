@@ -1,16 +1,16 @@
 // Octopi in the Neighborhood: the big-screen game. Tilt the tray, roll Squidge home.
 import * as THREE from '../vendor/three.module.min.js';
-import { mat, PALETTE } from './look.js?v=1798601374';
-import { LEVELS } from './levels.js?v=1798601374';
-import { T, R, buildTray, newBall, step, tiltFromStick } from './physics.js?v=1798601374';
-import { makeSquidge } from './squidge.js?v=1798601374';
-import { joinRoom, canPair, makeCode } from './net.js?v=1798601374';
-import { tiltReader, lockScreen } from './tilt.js?v=1798601374';
-import { makeJuice } from './juice.js?v=1798601374';
-import { makeQuirks, HATS, HAT_PRICE } from './quirks.js?v=1798601374';
-import { findPads, applyPads, padMeshes, animatePads, findCrabs, moveCrabs, crabHit, crabMeshes, animateCrabs } from './pads.js?v=1798601374';
-import { makeSound } from './sound.js?v=1798601374';
-import { makeRace, RACERS, sumoRows, shrinkRaft, GRAB_ROWS, GRAB_TIME, SHELL_ROWS, SHELL_TIME } from './race.js?v=1798601374';
+import { mat, PALETTE } from './look.js?v=1798790016';
+import { LEVELS } from './levels.js?v=1798790016';
+import { T, R, buildTray, newBall, step, tiltFromStick } from './physics.js?v=1798790016';
+import { makeSquidge } from './squidge.js?v=1798790016';
+import { joinRoom, canPair, makeCode } from './net.js?v=1798790016';
+import { tiltReader, lockScreen } from './tilt.js?v=1798790016';
+import { makeJuice } from './juice.js?v=1798790016';
+import { makeQuirks, HATS, HAT_PRICE } from './quirks.js?v=1798790016';
+import { findPads, applyPads, padMeshes, animatePads, findCrabs, moveCrabs, crabHit, crabMeshes, animateCrabs } from './pads.js?v=1798790016';
+import { makeSound } from './sound.js?v=1798790016';
+import { makeRace, RACERS, sumoRows, shrinkRaft, GRAB_ROWS, GRAB_TIME, SHELL_ROWS, SHELL_TIME } from './race.js?v=1798790016';
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -124,19 +124,24 @@ const juice = makeJuice(inner);
 
 /* ---------- trays ---------- */
 const THEMES = [
-  { floor: 0xead7a8, edge: 0xd9bf86, wall: 0x7a5a42, post: 0xff8c69, tex: 'sand.jpg' },
-  { floor: 0xc08a5b, edge: 0xa8744a, wall: 0x6b4a33, post: 0xffd166, tex: 'planks.jpg' },
-  { floor: 0x86654a, edge: 0x6f5039, wall: 0xc9a24a, post: 0x8ecae6, tex: 'planks.jpg', tint: [0x8f7563, 0x7d6553] },
+  { floor: 0xead7a8, edge: 0xd9bf86, wall: 0x7a5a42, post: 0xff8c69, tex: 'sand.jpg', wallTex: 'wall.jpg' },
+  { floor: 0xc08a5b, edge: 0xa8744a, wall: 0x6b4a33, post: 0xffd166, tex: 'planks.jpg', wallTex: 'wall.jpg' },
+  { floor: 0x86654a, edge: 0x6f5039, wall: 0xc9a24a, post: 0x8ecae6, tex: 'wreck.jpg', wallTex: 'wall.jpg' },
+  { floor: 0x7fb98a, edge: 0x6faa7b, wall: 0x5b6b4a, post: 0xffd166, tex: 'kelp.jpg', wallTex: 'wall.jpg' },
+  { floor: 0xffc8dd, edge: 0xf3b4cc, wall: 0x9a6a78, post: 0x3a86ff, tex: 'reef.jpg', wallTex: 'wall.jpg' },
 ];
+// which look each tray gets, in the order of LEVELS (sand, pier, wreck, kelp, reef)
+const TRAY_LOOK = [0, 1, 2, 3, 4, 1, 4, 3, 0, 2];
+const lookOf = li => TRAY_LOOK[li % TRAY_LOOK.length];
 const texCache = {};
 function floorTexture(name, done) {
   if (texCache[name]) { done(texCache[name]); return; }
   new THREE.TextureLoader().load('textures/' + name, t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; texCache[name] = t; done(t); }, undefined, () => {});
 }
 let tray = null, ball = null, pearlMeshes = [], clam = null, boxes = [];
-function buildMeshes(li) {
+function buildMeshes(look) {
   for (const c of [...trayG.children]) { trayG.remove(c); c.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
-  const th = THEMES[li % THEMES.length];
+  const th = THEMES[look];
   const floors = [], walls = [];
   for (let r = 0; r < tray.H; r++) for (let c = 0; c < tray.W; c++) { if (tray.grid[r][c] === 1) floors.push([r, c]); if (tray.grid[r][c] === 2) walls.push([r, c]); }
   const m4 = new THREE.Matrix4(), col = new THREE.Color();
@@ -154,6 +159,10 @@ function buildMeshes(li) {
     const wl = new THREE.InstancedMesh(new THREE.BoxGeometry(T, 1.8, T), mat({ color: th.wall, roughness: 0.7 }), walls.length);
     walls.forEach(([r, c], i) => { m4.makeTranslation(c * T, 0.3, r * T); wl.setMatrixAt(i, m4); });
     wl.receiveShadow = true; wl.castShadow = true; trayG.add(wl);
+    if (th.wallTex && !window.__OCTOPI_RENDERER__) floorTexture(th.wallTex, tex => { // painted walls; plain color until (or unless) the file loads
+      if (!wl.parent) return;
+      wl.material.map = tex; wl.material.color.set(0xffffff); wl.material.needsUpdate = true;
+    });
   }
   for (const q of tray.posts) {
     const p = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.5, 1, 18), mat({ color: th.post, roughness: 0.5 }));
@@ -315,7 +324,7 @@ function startLevel(i) {
   $('hPearls').parentElement.hidden = false;
   if (state.race) leaveParty();
   state.li = i; tray = buildTray(LEVELS[i]); tray.checkpointAt = null; ball = newBall(tray);
-  buildMeshes(i);
+  buildMeshes(lookOf(i));
   state.timeLeft = tray.time; state.pearls = 0; state.mode = 'ready'; state.readyT = 1.4;
   ghost.rec = []; ghost.t = 0; ghost.next = 0; ghost.play = store.get('ghost' + i, null);
   tiltCur = { x: 0, z: 0 }; yaw = 0; yawVel = 0; camYaw = 0; anchor.set(ball.p.x, ball.p.y, ball.p.z);
@@ -514,7 +523,7 @@ function raftDisc() {
 }
 // the four party modes share one start: build the yard, seat the players, count down
 const PARTY = {
-  race: li => ({ level: LEVELS[li], theme: li, msg: `Race: ${LEVELS[li].name}` }),
+  race: li => ({ level: LEVELS[li], theme: lookOf(li), msg: `Race: ${LEVELS[li].name}` }),
   sumo: () => ({ level: { name: 'Sumo raft', time: 180, rows: sumoRows(SUMO_R) }, theme: 1, msg: 'Sumo raft: last octopus aboard wins', setup: () => { tray.sumoR = SUMO_R; raftDisc(); } }),
   grab: () => ({ level: { name: 'Pearl grab', time: GRAB_TIME, rows: GRAB_ROWS }, theme: 0, msg: 'Pearl grab: most pearls in 60 seconds wins' }),
   shell: () => ({ level: { name: 'Golden shell', time: SHELL_TIME, rows: SHELL_ROWS }, theme: 2, msg: 'Golden shell: hold it longest. Bump the holder to steal it!' }),
@@ -665,7 +674,7 @@ function toTitle() {
   state.paused = false; $('pause').hidden = true;
   sound.mood('title');
   leaveParty();
-  state.mode = 'title'; tray = buildTray(LEVELS[state.li]); ball = newBall(tray); buildMeshes(state.li);
+  state.mode = 'title'; tray = buildTray(LEVELS[state.li]); ball = newBall(tray); buildMeshes(lookOf(state.li));
   anchor.set(ball.p.x, ball.p.y, ball.p.z);
   showPanel('Octopi in the Neighborhood', 'Squidge the octopus is rolling home in a glass ball. Tilt the tray to reach the open clam before time runs out, and grab pearls on the way.', 'Play');
 }
@@ -696,7 +705,7 @@ function frame(dt) {
       if (pd) padFx(pd, ball);
       if (tray.crabs.length && crabHit(tray.crabs, ball)) crabFx(ball);
       if (ev.impact > 2.5) { sfx.bump(ev.impact); if (ev.impact > 4) { juice.dust(ball.p.x, ball.p.y, ball.p.z, ev.impact); juice.shake(ev.impact * 0.03); } }
-      if (ev.post) { sfx.post(); buzz(30); juice.pop(ball.p.x, ball.p.y, ball.p.z, THEMES[state.li % THEMES.length].post); juice.shake(0.12); }
+      if (ev.post) { sfx.post(); buzz(30); juice.pop(ball.p.x, ball.p.y, ball.p.z, THEMES[lookOf(state.li)].post); juice.shake(0.12); }
       if (ev.pearl) { state.pearls++; sfx.pearl(); buzz(20); juice.sparkle(ev.pearl.x, 0.45, ev.pearl.z); if (Math.random() < 0.4) quirks.event('pearl'); }
       if (ev.checkpoint) { sfx.check(); buzz(60); flash('Mailbox checkpoint'); }
       if (ev.fell) { sfx.fall(); sfx.splash(); buzz(200); juice.splash(ball.p.x, anchor.y - 1, ball.p.z); juice.shake(0.2); respawn(true); quirks.event('fall'); }
@@ -829,7 +838,7 @@ function boot(data) {
   data = data || {};
   if (Number.isInteger(data.li) && data.li >= 0 && data.li < LEVELS.length) state.li = data.li;
   resize(); syncSettings(); setupPairing();
-  tray = buildTray(LEVELS[state.li]); ball = newBall(tray); buildMeshes(state.li);
+  tray = buildTray(LEVELS[state.li]); ball = newBall(tray); buildMeshes(lookOf(state.li));
   anchor.set(ball.p.x, ball.p.y, ball.p.z);
   showPanel('Octopi in the Neighborhood', 'Squidge the octopus is rolling home in a glass ball. Tilt the tray to reach the open clam before time runs out, and grab pearls on the way.', state.li ? `Play from tray ${state.li + 1}` : 'Play');
   hud();

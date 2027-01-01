@@ -1,6 +1,6 @@
 // Juice: sparkles, splashes, dust, confetti and camera shake. Small pooled meshes, no textures.
 import * as THREE from '../vendor/three.module.min.js';
-import { PALETTE } from './look.js?v=1798601374';
+import { PALETTE } from './look.js?v=1798790016';
 
 const N = 120;
 export function makeJuice(parent) {
