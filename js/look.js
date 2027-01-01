@@ -21,6 +21,17 @@ function gradient() { // 3 soft light steps; built once
   steps.minFilter = steps.magFilter = THREE.NearestFilter; steps.needsUpdate = true;
   return steps;
 }
+// the ball's glass: pale blue and nearly clear in the middle, with a strong blue rim so it stands out on any floor
+export function glassMat() {
+  const m = new THREE.MeshPhongMaterial({ color: 0xcfefff, transparent: true, opacity: 0.16, shininess: 140, specular: 0xffffff, depthWrite: false });
+  m.onBeforeCompile = s => {
+    s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `#include <opaque_fragment>
+      float rim = pow(1.0 - abs(dot(normalize(vViewPosition), normal)), 2.0);
+      gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.10, 0.42, 0.55), rim * 0.85);
+      gl_FragColor.a = mix(gl_FragColor.a, 0.85, rim);`);
+  };
+  return m;
+}
 // mat({ color, map, emissive, transparent, opacity, side }) -> toon material; PBR-only keys are ignored
 export function mat(o = {}) {
   const { roughness, metalness, ...rest } = o;

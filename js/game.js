@@ -1,16 +1,16 @@
 // Octopi in the Neighborhood: the big-screen game. Tilt the tray, roll Squidge home.
 import * as THREE from '../vendor/three.module.min.js';
-import { mat, PALETTE } from './look.js?v=1798790016';
-import { LEVELS } from './levels.js?v=1798790016';
-import { T, R, buildTray, newBall, step, tiltFromStick } from './physics.js?v=1798790016';
-import { makeSquidge } from './squidge.js?v=1798790016';
-import { joinRoom, canPair, makeCode } from './net.js?v=1798790016';
-import { tiltReader, lockScreen } from './tilt.js?v=1798790016';
-import { makeJuice } from './juice.js?v=1798790016';
-import { makeQuirks, HATS, HAT_PRICE } from './quirks.js?v=1798790016';
-import { findPads, applyPads, padMeshes, animatePads, findCrabs, moveCrabs, crabHit, crabMeshes, animateCrabs } from './pads.js?v=1798790016';
-import { makeSound } from './sound.js?v=1798790016';
-import { makeRace, RACERS, sumoRows, shrinkRaft, GRAB_ROWS, GRAB_TIME, SHELL_ROWS, SHELL_TIME } from './race.js?v=1798790016';
+import { mat, PALETTE, glassMat } from './look.js?v=1798819728';
+import { LEVELS } from './levels.js?v=1798819728';
+import { T, R, buildTray, newBall, step, tiltFromStick } from './physics.js?v=1798819728';
+import { makeSquidge } from './squidge.js?v=1798819728';
+import { joinRoom, canPair, makeCode } from './net.js?v=1798819728';
+import { tiltReader, lockScreen } from './tilt.js?v=1798819728';
+import { makeJuice } from './juice.js?v=1798819728';
+import { makeQuirks, HATS, HAT_PRICE } from './quirks.js?v=1798819728';
+import { findPads, applyPads, padMeshes, animatePads, findCrabs, moveCrabs, crabHit, crabMeshes, animateCrabs } from './pads.js?v=1798819728';
+import { makeSound } from './sound.js?v=1798819728';
+import { makeRace, RACERS, sumoRows, shrinkRaft, GRAB_ROWS, GRAB_TIME, SHELL_ROWS, SHELL_TIME } from './race.js?v=1798819728';
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -100,7 +100,7 @@ const ghostMesh = new THREE.Mesh(new THREE.SphereGeometry(R, 20, 14), new THREE.
 ghostMesh.visible = false; inner.add(ghostMesh);
 const ghost = { rec: [], t: 0, play: null, next: 0 };
 const glass = new THREE.Mesh(new THREE.SphereGeometry(R, 32, 24),
-  new THREE.MeshPhongMaterial({ color: 0xe6fbff, transparent: true, opacity: 0.2, shininess: 140, specular: 0xffffff, depthWrite: false }));
+  glassMat());
 glass.castShadow = true; ballG.add(glass);
 const seam = new THREE.Mesh(new THREE.TorusGeometry(R * 0.995, 0.012, 6, 48), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45 }));
 ballG.add(seam);
