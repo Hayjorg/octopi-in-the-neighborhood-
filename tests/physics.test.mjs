@@ -1,6 +1,6 @@
 // Run: node tests/physics.test.mjs
 import { LEVELS } from '../js/levels.js';
-import { buildTray, newBall, step, tiltFromStick, tilePath, autopilot, R } from '../js/physics.js';
+import { buildTray, newBall, step, tiltFromStick, tilePath, autopilot, easeTilt, R } from '../js/physics.js';
 
 let fails = 0;
 const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fails++; };
@@ -32,6 +32,33 @@ const DT = 1 / 120;
   let maxX = -1e9;
   for (let i = 0; i < 600; i++) { step(tray, b, tiltFromStick(-1, 0, 0), DT); }
   ok(b.p.x > 0.5 && b.p.y > 0, 'wall stops the ball from leaving the deck');
+}
+// ball feel, on a big open tray
+const OPEN = { name: 'open', time: 60, rows: Array.from({ length: 41 }, (_, r) => r === 20 ? '#'.repeat(20) + 'S' + '#'.repeat(20) : '#'.repeat(41)) };
+function roll(vx, from, stick, seconds, until = () => false, dt = DT) {
+  const tray = buildTray(OPEN), b = newBall(tray), x0 = b.p.x, cur = tiltFromStick(from[0], from[1], 0), want = tiltFromStick(stick[0], stick[1], 0);
+  b.v.x = vx;
+  let t = 0;
+  while (t < seconds && !until(b)) { easeTilt(cur, want, dt); step(tray, b, cur, dt); t += dt; }
+  return { t, x: b.p.x - x0, v: Math.hypot(b.v.x, b.v.z) };
+}
+{
+  const turn = roll(4, [1, 0], [0, 1], 5, b => b.v.x < 1);
+  ok(turn.x < 2, `a hard turn at speed slides sideways less than a tile (${turn.x.toFixed(2)} of 2)`);
+  const brake = roll(4, [1, 0], [-1, 0], 5, b => b.v.x <= 0);
+  ok(brake.t < 0.8, `tilting back stops a fast ball in ${brake.t.toFixed(2)} s`);
+  const coast = roll(4, [0, 0], [0, 0], 4);
+  ok(coast.v === 0 && coast.x > 2, `on a flat tray the ball glides ${coast.x.toFixed(2)}, then stops for good`);
+  const tiny = roll(0, [0, 0], [0.03, 0], 3);
+  ok(tiny.x > 0.15, `a tiny tilt still starts the ball (${tiny.x.toFixed(2)} in 3 s)`);
+  const top = roll(0, [0, 0], [1, 0], 5);
+  ok(top.v > 4.9 && top.v < 5.6, `full tilt reaches ${top.v.toFixed(2)} after 5 s, so top speed is unchanged`);
+}
+{ // the tray follows the stick at the same speed whatever the step length
+  const a = { x: 0, z: 0 }, b = { x: 0, z: 0 }, to = { x: 0.3, z: 0 };
+  for (let i = 0; i < 12; i++) easeTilt(a, to, 1 / 120);
+  for (let i = 0; i < 3; i++) easeTilt(b, to, 1 / 30);
+  ok(Math.abs(a.x - b.x) < 1e-9 && a.x > 0.24, 'tray tilt eases the same at any step length');
 }
 // every tray can be finished in time by a careful player
 for (const L of LEVELS) {
