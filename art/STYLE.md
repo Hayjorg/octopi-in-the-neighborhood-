@@ -7,7 +7,7 @@ That keeps every new hat, tray or neighbor cheap to make and matching the rest.
 | Thing | Made by | Why |
 | --- | --- | --- |
 | Squidge, neighbors, hats, mailboxes, clams, posts | Code: spheres, cones, cylinders, toruses | Free, animates for free, always on palette |
-| Tray floors and walls | Gemini: one seamless 512 px texture per theme | One image covers a whole tray |
+| Tray floors and walls | Local ComfyUI first, then Gemini: one seamless 512 px texture per theme | One image covers a whole tray |
 | Signs, decals, UI icons, title card | Gemini: flat image on a plain background | Small, easy to swap |
 | New characters or hats | Gemini concept sheet first, then rebuilt in code | The sheet is a reference, never shipped |
 

@@ -2,8 +2,8 @@
 // loads and plays with no internet. tools/bump.sh writes the version and the file list below.
 // Nothing here tracks anyone: it only stores the game's own files.
 const PREFIX = 'octopi-v';
-const V = PREFIX + '1798601374';
-const FILES = ['./', 'fonts/baloo2-latin-ext.woff2','fonts/baloo2-latin.woff2','fonts/baloo2.css','icon.svg','index.html','js/game.js','js/juice.js','js/levels.js','js/look.js','js/net.js','js/pads.js','js/physics.js','js/quirks.js','js/race.js','js/sound.js','js/squidge.js','js/tilt.js','manifest.webmanifest','phone.html','textures/planks.jpg','textures/sand.jpg','vendor/qrcode.js','vendor/three.module.min.js'];
+const V = PREFIX + '1798819728';
+const FILES = ['./', 'fonts/baloo2-latin-ext.woff2','fonts/baloo2-latin.woff2','fonts/baloo2.css','icon.svg','index.html','js/game.js','js/juice.js','js/levels.js','js/look.js','js/net.js','js/pads.js','js/physics.js','js/quirks.js','js/race.js','js/sound.js','js/squidge.js','js/tilt.js','manifest.webmanifest','phone.html','textures/kelp.jpg','textures/planks.jpg','textures/reef.jpg','textures/sand.jpg','textures/wall.jpg','textures/wreck.jpg','vendor/qrcode.js','vendor/three.module.min.js'];
 self.addEventListener('install', e => e.waitUntil(
   caches.open(V).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 // drop older copies of the game, but leave any other storage (saved map data) alone

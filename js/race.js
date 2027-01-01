@@ -1,10 +1,10 @@
 // Race mode: up to 4 octopi on one tray, each with its own tilt. Empty seats go to neighbor bots.
 // Uses the same physics as solo (one step per ball), so it never changes how the ball handles.
 import * as THREE from '../vendor/three.module.min.js';
-import { T, R, newBall, step, tiltFromStick, tilePath, autopilot } from './physics.js?v=1798601374';
-import { applyPads, crabHit } from './pads.js?v=1798601374';
-import { makeSquidge } from './squidge.js?v=1798601374';
-import { PALETTE } from './look.js?v=1798601374';
+import { T, R, newBall, step, tiltFromStick, tilePath, autopilot } from './physics.js?v=1798819728';
+import { applyPads, crabHit } from './pads.js?v=1798819728';
+import { makeSquidge } from './squidge.js?v=1798819728';
+import { PALETTE, glassMat } from './look.js?v=1798819728';
 
 export const RACERS = [
   { name: 'Squidge', color: PALETTE.coral },
@@ -140,10 +140,10 @@ export function sumoBot(p, players, tray) {
 
 export function makeRace({ inner }) {
   const group = new THREE.Group(); inner.add(group); group.visible = false;
-  const glassMat = new THREE.MeshPhongMaterial({ color: 0xe6fbff, transparent: true, opacity: 0.2, shininess: 140, specular: 0xffffff, depthWrite: false });
+  const glassM = glassMat();
   const glassGeo = new THREE.SphereGeometry(R, 28, 20);
   const players = RACERS.map((r, i) => {
-    const ballG = new THREE.Group(); const glass = new THREE.Mesh(glassGeo, glassMat); glass.castShadow = true; ballG.add(glass);
+    const ballG = new THREE.Group(); const glass = new THREE.Mesh(glassGeo, glassM); glass.castShadow = true; ballG.add(glass);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(R * 0.995, 0.02, 6, 40), new THREE.MeshBasicMaterial({ color: r.color })); ballG.add(ring);
     const sq = makeSquidge(r.color), pod = new THREE.Group(); pod.add(sq.group);
     const tag = nameTag(r.color); group.add(ballG, pod, tag);
