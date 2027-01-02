@@ -1,16 +1,16 @@
 // Octopi in the Neighborhood: the big-screen game. Tilt the tray, roll Squidge home.
 import * as THREE from '../vendor/three.module.min.js';
-import { mat, PALETTE, glassMat } from './look.js?v=1798821061';
-import { LEVELS } from './levels.js?v=1798821061';
-import { T, R, buildTray, newBall, step, tiltFromStick, easeTilt } from './physics.js?v=1798821061';
-import { makeSquidge } from './squidge.js?v=1798821061';
-import { joinRoom, canPair, makeCode } from './net.js?v=1798821061';
-import { tiltReader, lockScreen } from './tilt.js?v=1798821061';
-import { makeJuice } from './juice.js?v=1798821061';
-import { makeQuirks, HATS, HAT_PRICE } from './quirks.js?v=1798821061';
-import { findPads, applyPads, padMeshes, animatePads, findCrabs, moveCrabs, crabHit, crabMeshes, animateCrabs } from './pads.js?v=1798821061';
-import { makeSound } from './sound.js?v=1798821061';
-import { makeRace, RACERS, sumoRows, shrinkRaft, GRAB_ROWS, GRAB_TIME, SHELL_ROWS, SHELL_TIME } from './race.js?v=1798821061';
+import { mat, PALETTE, glassMat } from './look.js?v=1798861682';
+import { LEVELS } from './levels.js?v=1798861682';
+import { T, R, buildTray, newBall, step, tiltFromStick, easeTilt } from './physics.js?v=1798861682';
+import { makeSquidge } from './squidge.js?v=1798861682';
+import { joinRoom, canPair, makeCode } from './net.js?v=1798861682';
+import { tiltReader, lockScreen } from './tilt.js?v=1798861682';
+import { makeJuice } from './juice.js?v=1798861682';
+import { makeQuirks, HATS, HAT_PRICE } from './quirks.js?v=1798861682';
+import { findPads, applyPads, padMeshes, animatePads, findCrabs, moveCrabs, crabHit, crabMeshes, animateCrabs } from './pads.js?v=1798861682';
+import { makeSound } from './sound.js?v=1798861682';
+import { makeRace, RACERS, sumoRows, shrinkRaft, GRAB_ROWS, GRAB_TIME, SHELL_ROWS, SHELL_TIME } from './race.js?v=1798861682';
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -138,9 +138,17 @@ function floorTexture(name, done) {
   if (texCache[name]) { done(texCache[name]); return; }
   new THREE.TextureLoader().load('textures/' + name, t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; texCache[name] = t; done(t); }, undefined, () => {});
 }
+// take a tray's old meshes off the graphics card: shapes, materials, and any texture copy made just for them
+function freeMeshes(root) {
+  root.traverse(o => {
+    if (o.geometry) o.geometry.dispose();
+    for (const m of [].concat(o.material || [])) { if (m.userData.ownMap && m.map) m.map.dispose(); m.dispose(); } // shared pictures in texCache stay
+    if (o.isInstancedMesh) o.dispose();
+  });
+}
 let tray = null, ball = null, pearlMeshes = [], clam = null, boxes = [];
 function buildMeshes(look) {
-  for (const c of [...trayG.children]) { trayG.remove(c); c.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
+  for (const c of [...trayG.children]) { trayG.remove(c); freeMeshes(c); }
   const th = THEMES[look];
   const floors = [], walls = [];
   for (let r = 0; r < tray.H; r++) for (let c = 0; c < tray.W; c++) { if (tray.grid[r][c] === 1) floors.push([r, c]); if (tray.grid[r][c] === 2) walls.push([r, c]); }
@@ -235,7 +243,16 @@ const mq = q => !!(window.matchMedia && matchMedia(q).matches);
 const smallScreen = Math.min(screen.width || 1e4, screen.height || 1e4) < 600; // a phone, not a TV or laptop
 const tiltOK = !!window.DeviceOrientationEvent && (mq('(pointer: coarse)') || mq('(any-pointer: coarse)') || (navigator.maxTouchPoints || 0) > 0 || 'ontouchstart' in window);
 const phones = new Map(); // id -> { x, y, last, vw, go }
-let padPrev = { b0: false, b3: false };
+const padPrev = []; // each gamepad's buttons last frame
+// gamepad buttons work everywhere: solo, party rounds, results and the pause card (A = Play, Y = view)
+function padButtons() {
+  for (const gp of (navigator.getGamepads && navigator.getGamepads()) || []) {
+    if (!gp || !gp.buttons) continue;
+    const was = padPrev[gp.index] || {}, b0 = !!(gp.buttons[0] && gp.buttons[0].pressed), b3 = !!(gp.buttons[3] && gp.buttons[3].pressed);
+    padPrev[gp.index] = { b0, b3 };
+    if (b0 && !was.b0) go(); if (b3 && !was.b3) toggleView();
+  }
+}
 function readStick() {
   let x = 0, y = 0, src = 'keys';
   const k = c => keys.has(c) ? 1 : 0;
@@ -248,9 +265,6 @@ function readStick() {
     const ax = Math.abs(gp.axes[0]) > 0.15 ? gp.axes[0] : 0, ay = Math.abs(gp.axes[1]) > 0.15 ? -gp.axes[1] : 0;
     if (ax || ay) src = 'gamepad';
     x += ax; y += ay;
-    const b0 = !!(gp.buttons[0] && gp.buttons[0].pressed), b3 = !!(gp.buttons[3] && gp.buttons[3].pressed);
-    if (b0 && !padPrev.b0) go(); if (b3 && !padPrev.b3) toggleView();
-    padPrev = { b0, b3 };
     break;
   }
   if (selfTilt.live) { const s = selfTilt.read(); x += s.x; y += s.y; src = 'tilt'; }
@@ -272,7 +286,7 @@ function setupPairing() {
   $('pUrl').textContent = phoneUrl();
   try { if (window.qrcode) { const q = window.qrcode(0, 'M'); q.addData(phoneUrl()); q.make(); $('pQR').innerHTML = q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); } } catch (e) {}
   room = joinRoom(code, 'tv', onPad, () => renderPairState());
-  setInterval(() => { if (room) room.send({ k: 'tv', mode: state.mode, lvl: state.li, seats: phoneOrder.slice(0, 4), info: tvInfo(), paused: !!state.paused }); renderPairState(); }, 900);
+  setInterval(() => { seatWaiting(); if (room) room.send({ k: 'tv', mode: state.mode, lvl: state.li, seats: phoneOrder.slice(0, 4), info: tvInfo(), paused: !!state.paused }); renderPairState(); }, 900);
 }
 // one short line for the phones, so players looking down at their controller know what's going on
 function tvInfo() {
@@ -302,8 +316,24 @@ function onPad(m) {
   if ((m.ht | 0) > p.ht) quirks.nextHat(); p.ht = m.ht | 0;
   if ((m.bb | 0) > p.bb) blub(); p.bb = m.bb | 0;
   if ((m.ps | 0) > (p.ps | 0)) togglePause(); p.ps = m.ps | 0;
-  if (fresh && !phoneOrder.includes(m.id)) phoneOrder.push(m.id);
+  if (fresh) takeSeat(m.id);
   if (fresh) { flash(`Phone ${phoneOrder.indexOf(m.id) + 1} joined.`); sfx.check(); renderPairState(); }
+}
+// A phone that has been silent this long has left, and a new or waiting phone may take its seat.
+// Until someone does, it keeps the seat, so a short dropout or a locked screen costs nothing.
+const SEAT_HOLD = 15000;
+const hasLeft = id => { const p = phones.get(id); return !p || performance.now() - p.last > SEAT_HOLD; };
+function takeSeat(id) {
+  if (phoneOrder.includes(id)) return;
+  const i = phoneOrder.slice(0, 4).findIndex(hasLeft);
+  if (i < 0) { phoneOrder.push(id); return; }
+  phones.delete(phoneOrder[i]); phoneOrder[i] = id;
+}
+function seatWaiting() { // phones past the fourth are waiting: drop those that left, then fill any free seat
+  for (let i = phoneOrder.length - 1; i >= 4; i--) if (hasLeft(phoneOrder[i])) phones.delete(phoneOrder.splice(i, 1)[0]);
+  while (phoneOrder.length > 4 && phoneOrder.slice(0, 4).some(hasLeft)) {
+    const id = phoneOrder.splice(4, 1)[0]; takeSeat(id); flash(`Phone ${phoneOrder.indexOf(id) + 1} joined.`);
+  }
 }
 function buzz(ms, seat) { if (!room) return; const id = seat == null ? undefined : phoneOrder[seat]; if (seat != null && !id) return; room.send({ k: 'buzz', ms, id }); }
 function renderPairState() {
@@ -522,7 +552,7 @@ function raftDisc() {
   disc.position.set(m, -0.3, m); disc.receiveShadow = true; trayG.add(disc);
   const rope = new THREE.Mesh(new THREE.TorusGeometry(rad, 0.12, 8, 64), mat({ color: PALETTE.sand }));
   rope.rotation.x = Math.PI / 2; rope.position.set(m, 0.02, m); trayG.add(rope);
-  if (!window.__OCTOPI_RENDERER__) floorTexture('planks.jpg', tex => { const t2 = tex.clone(); t2.needsUpdate = true; t2.wrapS = t2.wrapT = THREE.RepeatWrapping; t2.repeat.set(tray.sumoR, tray.sumoR); top.map = t2; top.needsUpdate = true; });
+  if (!window.__OCTOPI_RENDERER__) floorTexture('planks.jpg', tex => { if (!disc.parent) return; const t2 = tex.clone(); t2.needsUpdate = true; t2.wrapS = t2.wrapT = THREE.RepeatWrapping; t2.repeat.set(tray.sumoR, tray.sumoR); top.map = t2; top.userData.ownMap = true; top.needsUpdate = true; });
 }
 // the four party modes share one start: build the yard, seat the players, count down
 const PARTY = {
@@ -685,6 +715,7 @@ function toTitle() {
 function frame(dt) {
   tuneQuality(Math.min(dt, 0.2));
   dt = Math.min(dt, 0.05);
+  padButtons();
   if (!tray || state.paused) { renderer.render(scene, camera); return; }
   if (state.mode === 'title') { yaw += dt * 0.12; camYaw += dt * 0.12; } // the title slowly circles the tray
   if (state.race) { raceFrame(Math.min(dt, 0.05)); return; }
@@ -850,4 +881,4 @@ function boot(data) {
 }
 window.claude?.hot?.snapshot?.(() => ({ li: state.li }));
 if (window.claude?.hot?.ready) window.claude.hot.ready(boot); else boot(window.claude?.hot?.data ?? {});
-window.__octopi = { startShell, roundStats: () => roundStats, tvInfo, ghost, ghostMesh, showShop, bank, showPicker, LEVELS_N: LEVELS.length, togglePause, restartRound, quality, race, startRace, startSumo, startGrab, toTitle, phoneOrder, quirks, blub, frame, state, go, get yaw() { return camYaw; }, get ball() { return ball; }, get tray() { return tray; }, keys, settings, toggleView, phones, onPad };
+window.__octopi = { startShell, roundStats: () => roundStats, tvInfo, ghost, ghostMesh, showShop, bank, showPicker, LEVELS_N: LEVELS.length, togglePause, restartRound, quality, race, startRace, startSumo, startGrab, toTitle, phoneOrder, seatWaiting, trayG, quirks, blub, frame, state, go, get yaw() { return camYaw; }, get ball() { return ball; }, get tray() { return tray; }, keys, settings, toggleView, phones, onPad };

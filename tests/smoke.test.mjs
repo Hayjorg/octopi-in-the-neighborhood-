@@ -19,6 +19,7 @@ globalThis.requestAnimationFrame = () => 0;
 const errors = []; w.addEventListener('error', e => errors.push(e.message));
 await import('../js/game.js');
 const { buildTray, tilePath, autopilot } = await import('../js/physics.js');
+const THREE = await import('../vendor/three.module.min.js');
 const G = w.__octopi;
 let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
 ok(!!G && G.state.mode === 'title' && rendered === 0, 'page boots to the title screen');
@@ -113,6 +114,31 @@ const sres2 = G.race.results(), held = sres2.reduce((a, p) => a + p.shellT, 0);
 ok(G.state.mode === 'raceDone' && held > 40 && sres2[0].shellT >= sres2[3].shellT, `golden shell ended: held ${held.toFixed(0)} s in total, winner ${sres2[0].name} with ${sres2[0].shellT.toFixed(0)} s, about ${Math.round(steals / 12)} steals`);
 ok(/held it/.test(w.document.getElementById('pText').textContent), 'golden shell results show how long each held it');
 G.go(); for (let i = 0; i < 10; i++) G.frame(1 / 60); ok(G.state.shell && G.state.race, 'Shell again restarts');
+// gamepad: A resumes from pause and starts the next party round
+const gpad = { index: 0, axes: [0, 0], buttons: [0, 1, 2, 3].map(() => ({ pressed: false })) };
+w.navigator.getGamepads = () => [gpad];
+const pressA = () => { gpad.buttons[0].pressed = true; G.frame(1 / 60); G.frame(1 / 60); gpad.buttons[0].pressed = false; G.frame(1 / 60); };
+G.togglePause(true); pressA(); ok(!G.state.paused, 'A on a gamepad resumes from pause in a party round');
+G.state.mode = 'raceDone'; pressA(); ok(G.state.mode === 'ready' && G.state.shell, 'A on a gamepad starts the next party round');
+w.navigator.getGamepads = () => [];
+// phone seats: a short dropout keeps its seat, a phone that left gives it up
+G.phones.clear(); G.phoneOrder.length = 0;
+const join = id => G.onPad({ k: 'pad', id, x: 0, y: 0 }), quiet = (id, s) => { G.phones.get(id).last = performance.now() - s * 1000; };
+['a', 'b', 'c', 'd'].forEach(join); quiet('b', 5); join('e'); G.seatWaiting();
+ok(G.phoneOrder.join() === 'a,b,c,d,e', 'a short dropout keeps its seat while a fifth phone waits');
+quiet('b', 20); G.seatWaiting(); ok(G.phoneOrder.join() === 'a,e,c,d', 'the waiting phone gets the seat of one that left');
+quiet('c', 20); join('f'); ok(G.phoneOrder.join() === 'a,e,f,d', 'a new phone gets the seat of one that left');
+join('b'); ok(G.phoneOrder.join() === 'a,e,f,d,b', 'a phone that comes back late waits for a seat');
+// graphics memory: every material and texture copy of an old tray is released; shared pictures stay
+const freedSet = new Set(); let made = 0, copies = 0, shared = 0;
+for (let n = 0; n < 20; n++) {
+  const mats = new Set(); G.trayG.traverse(o => [].concat(o.material || []).forEach(m => mats.add(m)));
+  made += mats.size; mats.forEach(m => m.addEventListener('dispose', () => freedSet.add(m)));
+  const [own, other] = [...mats]; own.map = new THREE.Texture(); own.userData.ownMap = true; own.map.addEventListener('dispose', () => copies++);
+  other.map = new THREE.Texture(); other.map.addEventListener('dispose', () => shared++);
+  if (n % 2) G.startSumo(); else G.startRace(n % G.LEVELS_N);
+}
+ok(freedSet.size === made && copies === 20 && shared === 0, `20 tray rebuilds released ${freedSet.size} of ${made} materials and ${copies} of 20 texture copies`);
 ok(rendered > 100, `rendered ${rendered} frames`);
 ok(errors.length === 0, 'no page errors ' + errors.join('; '));
 process.exit(fails ? 1 : 0);
