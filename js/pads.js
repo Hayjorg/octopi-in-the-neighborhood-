@@ -8,8 +8,8 @@
 //   +        bonus clock: grab it for 5 more seconds
 //   X        crab: scuttles side to side along its row and pinches you away
 import * as THREE from '../vendor/three.module.min.js';
-import { T } from './physics.js?v=1798861682';
-import { mat, PALETTE } from './look.js?v=1798861682';
+import { T } from './physics.js?v=1798899263';
+import { mat, PALETTE } from './look.js?v=1798899263';
 
 const DIRS = { '^': [0, -1], 'v': [0, 1], '<': [-1, 0], '>': [1, 0] };
 export const BOOST_SPEED = 10.5, SPRING_UP = 7, SPRING_MIN_RUN = 4.2, SPRING_MAX_RUN = 5;
@@ -118,7 +118,8 @@ export function crabHit(crabs, b) {
 }
 
 // meshes: glowing arrow plates and coil springs, all made in code
-export function padMeshes(pads, parent) {
+// paint(material, picture) puts a painted picture on a tile once it loads; without it they stay plain
+export function padMeshes(pads, parent, paint = () => {}) {
   const plate = new THREE.BoxGeometry(T * 0.86, 0.06, T * 0.86);
   const chevron = new THREE.Shape(); chevron.moveTo(-0.45, -0.1); chevron.lineTo(0, 0.35); chevron.lineTo(0.45, -0.1); chevron.lineTo(0.45, -0.35); chevron.lineTo(0, 0.1); chevron.lineTo(-0.45, -0.35); chevron.closePath();
   const chevGeo = new THREE.ShapeGeometry(chevron);
@@ -133,15 +134,15 @@ export function padMeshes(pads, parent) {
         m.rotation.x = -Math.PI / 2; m.position.set(0, 0.07, 0.35 - k * 0.7); g.add(m); pd.chevs.push(m);
       }
     } else if (pd.kind === 'whirl') {
-      const pool = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.0, 0.05, 32), mat({ color: 0x0b4f6c })); pool.position.y = 0.03; g.add(pool);
+      const pool = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.0, 0.05, 32), mat({ color: 0x0b4f6c })); pool.position.y = 0.03; g.add(pool); paint(pool.material, 'whirlpool.jpg');
       const swirl = new THREE.Group(); g.add(swirl); pd.swirl = swirl;
       for (let k = 0; k < 3; k++) { const ring = new THREE.Mesh(new THREE.TorusGeometry(0.3 + k * 0.25, 0.035, 6, 24, Math.PI * 1.3), mat({ color: 0x9bf6ff, emissive: 0x1b6f80 })); ring.rotation.x = -Math.PI / 2; ring.rotation.z = k * 2; ring.position.y = 0.07; swirl.add(ring); }
     } else if (pd.kind === 'kelp') {
-      const bed = new THREE.Mesh(plate, mat({ color: 0x2d6a3e })); bed.position.y = 0.03; g.add(bed);
+      const bed = new THREE.Mesh(plate, mat({ color: 0x2d6a3e })); bed.position.y = 0.03; g.add(bed); paint(bed.material, 'kelp_patch.jpg');
       pd.fronds = [];
       for (let k = 0; k < 7; k++) { const f = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.5 + (k % 3) * 0.15, 5), mat({ color: k % 2 ? PALETTE.kelp : PALETTE.kelpDark })); f.position.set(Math.cos(k * 2.4) * 0.6, 0.3, Math.sin(k * 2.4) * 0.6); g.add(f); pd.fronds.push(f); }
     } else if (pd.kind === 'ice') {
-      const sheet = new THREE.Mesh(plate, mat({ color: 0xd8f3ff, transparent: true, opacity: 0.85, roughness: 0.05 })); sheet.position.y = 0.035; g.add(sheet);
+      const sheet = new THREE.Mesh(plate, mat({ color: 0xd8f3ff, transparent: true, opacity: 0.85, roughness: 0.05 })); sheet.position.y = 0.035; g.add(sheet); paint(sheet.material, 'ice.jpg');
       for (let k = 0; k < 3; k++) { const crack = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.01, 0.03), mat({ color: 0xffffff })); crack.rotation.y = k * 1.1; crack.position.set((k - 1) * 0.35, 0.07, (k % 2) * 0.3 - 0.15); g.add(crack); }
     } else if (pd.kind === 'clock') {
       const clock = new THREE.Group(); clock.position.y = 0.6; g.add(clock); pd.clock = clock;

@@ -1,16 +1,16 @@
 // Octopi in the Neighborhood: the big-screen game. Tilt the tray, roll Squidge home.
 import * as THREE from '../vendor/three.module.min.js';
-import { mat, PALETTE, glassMat } from './look.js?v=1798861682';
-import { LEVELS } from './levels.js?v=1798861682';
-import { T, R, buildTray, newBall, step, tiltFromStick, easeTilt } from './physics.js?v=1798861682';
-import { makeSquidge } from './squidge.js?v=1798861682';
-import { joinRoom, canPair, makeCode } from './net.js?v=1798861682';
-import { tiltReader, lockScreen } from './tilt.js?v=1798861682';
-import { makeJuice } from './juice.js?v=1798861682';
-import { makeQuirks, HATS, HAT_PRICE } from './quirks.js?v=1798861682';
-import { findPads, applyPads, padMeshes, animatePads, findCrabs, moveCrabs, crabHit, crabMeshes, animateCrabs } from './pads.js?v=1798861682';
-import { makeSound } from './sound.js?v=1798861682';
-import { makeRace, RACERS, sumoRows, shrinkRaft, GRAB_ROWS, GRAB_TIME, SHELL_ROWS, SHELL_TIME } from './race.js?v=1798861682';
+import { mat, PALETTE, glassMat } from './look.js?v=1798899263';
+import { LEVELS } from './levels.js?v=1798899263';
+import { T, R, buildTray, newBall, step, tiltFromStick, easeTilt } from './physics.js?v=1798899263';
+import { makeSquidge } from './squidge.js?v=1798899263';
+import { joinRoom, canPair, makeCode } from './net.js?v=1798899263';
+import { tiltReader, lockScreen } from './tilt.js?v=1798899263';
+import { makeJuice } from './juice.js?v=1798899263';
+import { makeQuirks, HATS, HAT_PRICE } from './quirks.js?v=1798899263';
+import { findPads, applyPads, padMeshes, animatePads, findCrabs, moveCrabs, crabHit, crabMeshes, animateCrabs } from './pads.js?v=1798899263';
+import { makeSound } from './sound.js?v=1798899263';
+import { makeRace, RACERS, sumoRows, shrinkRaft, GRAB_ROWS, GRAB_TIME, SHELL_ROWS, SHELL_TIME } from './race.js?v=1798899263';
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -56,9 +56,9 @@ scene.add(pivot); pivot.add(inner); inner.add(trayG);
 
 // the neighborhood far below: shell houses on the sea floor, and rising bubbles
 const town = new THREE.Group(); scene.add(town);
-const neighbors = [];
+const neighbors = [], seabedMat = mat({ color: 0x2a8f8f, roughness: 1 }), houseMats = [];
 {
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(500, 500), mat({ color: 0x2a8f8f, roughness: 1 }));
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(500, 500), seabedMat);
   floor.rotation.x = -Math.PI / 2; floor.position.y = -16; town.add(floor);
   const shellColors = [0xffb4a2, 0xf6d186, 0xb5e48c, 0xcdb4db, 0x9bf6ff, 0xffc6ff];
   const dome = new THREE.SphereGeometry(1, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), door = new THREE.CircleGeometry(0.32, 16);
@@ -67,7 +67,7 @@ const neighbors = [];
   for (let i = 0; i < 26; i++) {
     const a = rnd() * Math.PI * 2, d = 14 + rnd() * 34, s = 2.2 + rnd() * 2.8;
     const h = new THREE.Mesh(dome, mat({ color: shellColors[i % shellColors.length], roughness: 0.7 }));
-    h.scale.set(s, s * (0.8 + rnd() * 0.5), s); h.position.set(Math.cos(a) * d + 6, -16, Math.sin(a) * d + 10); town.add(h);
+    houseMats.push(h.material); h.scale.set(s, s * (0.8 + rnd() * 0.5), s); h.position.set(Math.cos(a) * d + 6, -16, Math.sin(a) * d + 10); town.add(h);
     const dr = new THREE.Mesh(door, doorMat); dr.scale.setScalar(s * 0.9);
     dr.position.set(h.position.x - Math.cos(a) * s * 0.98, -16 + s * 0.3, h.position.z - Math.sin(a) * s * 0.98);
     dr.lookAt(h.position.x - Math.cos(a) * 10, dr.position.y, h.position.z - Math.sin(a) * 10); town.add(dr);
@@ -122,22 +122,35 @@ const goldShell = new THREE.Group(); goldShell.visible = false; inner.add(goldSh
 }
 const juice = makeJuice(inner);
 
-/* ---------- trays ---------- */
-const THEMES = [
-  { floor: 0xead7a8, edge: 0xd9bf86, wall: 0x7a5a42, post: 0xff8c69, tex: 'sand.jpg', wallTex: 'wall.jpg' },
-  { floor: 0xc08a5b, edge: 0xa8744a, wall: 0x6b4a33, post: 0xffd166, tex: 'planks.jpg', wallTex: 'wall.jpg' },
-  { floor: 0x86654a, edge: 0x6f5039, wall: 0xc9a24a, post: 0x8ecae6, tex: 'wreck.jpg', wallTex: 'wall.jpg' },
-  { floor: 0x7fb98a, edge: 0x6faa7b, wall: 0x5b6b4a, post: 0xffd166, tex: 'kelp.jpg', wallTex: 'wall.jpg' },
-  { floor: 0xffc8dd, edge: 0xf3b4cc, wall: 0x9a6a78, post: 0x3a86ff, tex: 'reef.jpg', wallTex: 'wall.jpg' },
-];
-// which look each tray gets, in the order of LEVELS (sand, pier, wreck, kelp, reef)
-const TRAY_LOOK = [0, 1, 2, 3, 4, 1, 4, 3, 0, 2];
-const lookOf = li => TRAY_LOOK[li % TRAY_LOOK.length];
+/* ---------- painted pictures ---------- */
+// Loaded once each and shared, so never dispose them. Until (or unless) the file loads, things keep their plain color.
 const texCache = {};
 function floorTexture(name, done) {
   if (texCache[name]) { done(texCache[name]); return; }
   new THREE.TextureLoader().load('textures/' + name, t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; texCache[name] = t; done(t); }, undefined, () => {});
 }
+// put a picture on a material; color tints it, repeat tiles it (only for pictures used in one place)
+function paint(m, name, color = 0xffffff, repeat = null) {
+  if (window.__OCTOPI_RENDERER__) return;
+  floorTexture(name, tex => {
+    if (repeat) { tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(repeat[0], repeat[1]); tex.needsUpdate = true; }
+    m.map = tex; m.color.set(color); m.needsUpdate = true;
+  });
+}
+paint(seabedMat, 'seabed.jpg', 0x66d0d6, [40, 40]);
+houseMats.forEach(m => paint(m, 'shell_house.jpg', m.color.getHex(), [2, 1]));
+
+/* ---------- trays ---------- */
+const THEMES = [
+  { floor: 0xead7a8, edge: 0xd9bf86, wall: 0x7a5a42, post: 0xff8c69, tex: 'sand.jpg', wallTex: 'wall.jpg' },
+  { floor: 0xc08a5b, edge: 0xa8744a, wall: 0x6b4a33, post: 0xffd166, tex: 'planks.jpg', wallTex: 'wall_pier.jpg' },
+  { floor: 0x86654a, edge: 0x6f5039, wall: 0xc9a24a, post: 0x8ecae6, tex: 'wreck.jpg', wallTex: 'wall_wreck.jpg' },
+  { floor: 0x7fb98a, edge: 0x6faa7b, wall: 0x5b6b4a, post: 0xffd166, tex: 'kelp.jpg', wallTex: 'wall_kelp.jpg' },
+  { floor: 0xffc8dd, edge: 0xf3b4cc, wall: 0x9a6a78, post: 0x3a86ff, tex: 'reef.jpg', wallTex: 'wall.jpg' },
+];
+// which look each tray gets, in the order of LEVELS (sand, pier, wreck, kelp, reef)
+const TRAY_LOOK = [0, 1, 2, 3, 4, 1, 4, 3, 0, 2];
+const lookOf = li => TRAY_LOOK[li % TRAY_LOOK.length];
 // take a tray's old meshes off the graphics card: shapes, materials, and any texture copy made just for them
 function freeMeshes(root) {
   root.traverse(o => {
@@ -205,7 +218,7 @@ function buildMeshes(look) {
     glow.position.y = 0.32; clam.add(glow);
     clam.userData = { hinge, glow };
   }
-  tray.pads = findPads(tray); padMeshes(tray.pads, trayG); // boosters, springs, whirlpools, kelp, ice, clocks
+  tray.pads = findPads(tray); padMeshes(tray.pads, trayG, paint); // boosters, springs, whirlpools, kelp, ice, clocks
   tray.crabs = findCrabs(tray); crabMeshes(tray.crabs, trayG);
   boxes = [fl];
 }
@@ -552,7 +565,7 @@ function raftDisc() {
   disc.position.set(m, -0.3, m); disc.receiveShadow = true; trayG.add(disc);
   const rope = new THREE.Mesh(new THREE.TorusGeometry(rad, 0.12, 8, 64), mat({ color: PALETTE.sand }));
   rope.rotation.x = Math.PI / 2; rope.position.set(m, 0.02, m); trayG.add(rope);
-  if (!window.__OCTOPI_RENDERER__) floorTexture('planks.jpg', tex => { if (!disc.parent) return; const t2 = tex.clone(); t2.needsUpdate = true; t2.wrapS = t2.wrapT = THREE.RepeatWrapping; t2.repeat.set(tray.sumoR, tray.sumoR); top.map = t2; top.userData.ownMap = true; top.needsUpdate = true; });
+  if (!window.__OCTOPI_RENDERER__) floorTexture('raft.jpg', tex => { if (!disc.parent) return; const t2 = tex.clone(); t2.needsUpdate = true; t2.wrapS = t2.wrapT = THREE.RepeatWrapping; t2.repeat.set(tray.sumoR, tray.sumoR); top.map = t2; top.color.set(0xffffff); top.userData.ownMap = true; top.needsUpdate = true; });
 }
 // the four party modes share one start: build the yard, seat the players, count down
 const PARTY = {
